@@ -120,13 +120,14 @@ export async function parseAcceptanceExcel(user, body) {
   }
 
   const meta = buildColumnMap(rows, {
-    taskName: ['批次', '任务名', '任务', '测区', '单据', '单号', '名称', '项目', '路段', 'task', 'name', 'no'],
+    // 「成本类目」兼容海外数采结算单模板（如：柏通-智驾南美四国数）：成本类目 / 数量 / 单位 / 类别 / 含税单价（元） / 含税总价（元） / 备注
+    taskName: ['批次', '任务名', '任务', '测区', '单据', '单号', '名称', '项目', '路段', '成本类目', '费用类目', '成本项', '费用项', '类目', 'task', 'name', 'no'],
     dataType: ['数据类型', '类型', '标注类型', 'type'],
     unit: ['单位', '规格', 'unit'],
     acceptDate: ['验收日期', '验收时间', '结算日期', '日期', 'date'],
     quantity: ['数量', '元素量', '里程', '条数', '帧数', '数据量', '工作量', '标注量', '样本', 'quantity', 'count', 'qty', 'mileage', 'frame'],
-    unitPrice: ['单价（RMB）', '单价(RMB)', '单价', '价格', '费用', '结算价', 'price', 'unit', 'rate'],
-    amount: ['总金额（RMB）', '总金额(RMB)', '总金额', '金额', '合计', '小计', '待结算', '结算金额', 'amount', 'total', 'sum'],
+    unitPrice: ['单价（RMB）', '单价(RMB)', '含税单价', '不含税单价', '单价', '价格', '费用', '结算价', 'price', 'unit', 'rate'],
+    amount: ['总金额（RMB）', '总金额(RMB)', '含税总价', '价税合计', '总金额', '总价', '金额', '合计', '小计', '待结算', '结算金额', 'amount', 'total', 'sum'],
     dataPath: ['数据路径', '上传路径', '路径', 'path'],
     remark: ['备注', '说明', 'remark', 'note']
   })
@@ -142,7 +143,12 @@ export async function parseAcceptanceExcel(user, body) {
       `未能识别出「数量」或「金额」列。解析器在第 ${meta.headerIndex + 1} 行找到的表头是：${meta.headerText.join(' | ') || '(空)'}`)
   }
 
-  const pick = (r, key) => (colMap[key] !== null && colMap[key] !== undefined ? String(r[colMap[key]] ?? '').trim() : '')
+  const pick = (r, key) => {
+    if (colMap[key] === null || colMap[key] === undefined) return ''
+    const s = String(r[colMap[key]] ?? '').trim()
+    // WPS 的 =DISPIMG(...) 是单元格图片公式，不是可读文本；备注里不要把公式串当成内容
+    return /^=DISPIMG\(/i.test(s) ? '' : s
+  }
   const num = (r, key) => {
     const raw = pick(r, key).replace(/[,¥￥\s]/g, '')
     const n = Number(raw)
@@ -151,6 +157,7 @@ export async function parseAcceptanceExcel(user, body) {
 
   // 口径：表里有什么列就产出什么字段，不额外补 数据类型/验收日期/数据路径/备注 这类空字段
   const hasCol = (key) => colMap[key] !== null && colMap[key] !== undefined
+  const SUM_ROW_RE = /^(小计|合计|总计|总合计|共计|subtotal|total)([（(].*)?$/i
   const items = []
   for (let i = meta.headerIndex + 1; i < rows.length; i++) {
     const r = rows[i]
@@ -160,6 +167,10 @@ export async function parseAcceptanceExcel(user, body) {
     const quantity = num(r, 'quantity')
     const unitPrice = num(r, 'unitPrice')
     const declaredAmount = hasCol('amount') ? num(r, 'amount') : 0
+    // 「小计 / 合计」是汇总行，不是明细，跳过（否则金额会被重复计入）
+    if (SUM_ROW_RE.test(taskName.replace(/\s+/g, ''))) continue
+    // 成本类目清单模板里有大量「数量 0、无单价、无金额」的占位行，跳过这些空行；有数量或金额的行仍保留
+    if (quantity === 0 && unitPrice === 0 && declaredAmount === 0) continue
     const item = {
       seq: items.length + 1,
       taskName,
@@ -196,14 +207,14 @@ export async function parseSettlementSheet(user, body) {
   assertRowsReady(rows)
 
   const meta = buildColumnMap(rows, {
-    taskName: ['任务名', '任务', '测区', '单据', '单号', '名称', '项目', 'task', 'name', 'no'],
+    taskName: ['任务名', '任务', '测区', '单据', '单号', '名称', '项目', '成本类目', '费用类目', '成本项', '费用项', '类目', 'task', 'name', 'no'],
     dataType: ['数据类型', '类型', '标注类型', 'type'],
     unit: ['单位', '规格', 'unit'],
     acceptDate: ['验收日期', '验收时间', '结算日期', '日期', 'date'],
     quantity: ['数量', '元素量', '里程', '条数', '帧数', '数据量', '工作量', '标注量', '样本', 'quantity', 'count', 'qty', 'mileage', 'frame'],
-    unitPrice: ['单价（RMB）', '单价(RMB)', '单价', '价格', '费用', '结算价', 'price', 'unit', 'rate'],
+    unitPrice: ['单价（RMB）', '单价(RMB)', '含税单价', '不含税单价', '单价', '价格', '费用', '结算价', 'price', 'unit', 'rate'],
     coefficient: ['系数', '绩效', '质量系数', 'ratio', 'coef'],
-    amount: ['总金额（RMB）', '总金额(RMB)', '总金额', '金额', '合计', '小计', '待结算', '结算金额', 'amount', 'total', 'sum'],
+    amount: ['总金额（RMB）', '总金额(RMB)', '含税总价', '价税合计', '总金额', '总价', '金额', '合计', '小计', '待结算', '结算金额', 'amount', 'total', 'sum'],
     dataPath: ['数据路径', '上传路径', '路径', 'path'],
     remark: ['备注', '说明', 'remark', 'note']
   })
@@ -218,13 +229,18 @@ export async function parseSettlementSheet(user, body) {
       `未能识别出「数量」或「金额」列。解析器在第 ${meta.headerIndex + 1} 行找到的表头是：${meta.headerText.join(' | ') || '(空)'}`)
   }
 
-  const pick = (r, key) => (colMap[key] !== null && colMap[key] !== undefined ? String(r[colMap[key]] ?? '').trim() : '')
+  const pick = (r, key) => {
+    if (colMap[key] === null || colMap[key] === undefined) return ''
+    const s = String(r[colMap[key]] ?? '').trim()
+    return /^=DISPIMG\(/i.test(s) ? '' : s
+  }
   const num = (r, key) => {
     const raw = pick(r, key).replace(/[,¥￥\s]/g, '')
     const n = Number(raw)
     return Number.isFinite(n) ? n : 0
   }
 
+  const SUM_ROW_RE = /^(小计|合计|总计|总合计|共计|subtotal|total)([（(].*)?$/i
   const items = []
   for (let i = meta.headerIndex + 1; i < rows.length; i++) {
     const r = rows[i]
@@ -234,6 +250,8 @@ export async function parseSettlementSheet(user, body) {
     const quantity = num(r, 'quantity')
     const unitPrice = num(r, 'unitPrice')
     const declaredAmount = colMap.amount !== null && colMap.amount !== undefined ? num(r, 'amount') : 0
+    if (SUM_ROW_RE.test(taskName.replace(/\s+/g, ''))) continue
+    if (quantity === 0 && unitPrice === 0 && declaredAmount === 0) continue
     const coefficient = colMap.coefficient !== null && colMap.coefficient !== undefined ? (num(r, 'coefficient') || 1) : null
     items.push({
       seq: items.length + 1,
