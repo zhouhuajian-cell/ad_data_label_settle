@@ -5,6 +5,8 @@ import { createPinia } from 'pinia'
 import ElementPlus from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import 'element-plus/dist/index.css'
+// 中文界面统一使用内置的思源黑体（Noto Sans SC 可变字体，SIL OFL），避免各机器雅黑/苹方字形差异
+import '@/assets/fonts/noto-sans-sc/index.css'
 import '@/styles/theme.css'
 import { useUserStore } from '@/store/user'
 import { getMeApi } from '@/api/auth'
