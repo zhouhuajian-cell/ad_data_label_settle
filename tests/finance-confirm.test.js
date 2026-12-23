@@ -964,3 +964,39 @@ test('海外数据采集：不受统结/独立结算判定影响（模板优先�
   assert.equal(d.settlementExempt, false, '海外采集与独立结算是两个不同身份')
   assert.equal(d.stages.length, 2)
 })
+
+// ===== 数据仪表盘：海外采集与国内金额按账号身份分开统计 =====
+test('数据仪表盘：海外采集与国内金额按账号身份分开统计', async () => {
+  const HW_ID = 950
+  const hwSupplier = { id: HW_ID, roleType: 3, roleTypes: [3, 20], userName: '海外采集供应商' }
+  const PERIOD = '2034-07'
+  const hwBill = await createBill(hwSupplier, {
+    projectId: PROJECT_ID, batchName: '海外分组-' + (++seq), period: PERIOD,
+    attachments: [{ storedName: 'bills/fixture.csv', originalName: 'f.csv', size: 1 }],
+    costCenters: [{ name: 'M57', ratio: 100 }],
+    items: [{ taskName: 'HW-1', quantity: 10, unitPrice: 80 }]
+  })
+  assert.equal(hwBill.overseasCollect, true)
+  const domBill = await createBill(supplierA, {
+    projectId: PROJECT_ID, batchName: '国内分组-' + (++seq), period: PERIOD,
+    attachments: [{ storedName: 'bills/fixture.csv', originalName: 'f.csv', size: 1 }],
+    costCenters: [{ name: 'M57', ratio: 100 }],
+    items: [{ taskName: 'DM-1', quantity: 10, unitPrice: 50 }]
+  })
+  assert.equal(domBill.overseasCollect, false)
+  const summary = settlementSummary(pm, { period: PERIOD })
+  // 海外：只有海外采集账号的单据
+  assert.equal(summary.groups.overseas.totals.billCount, 1)
+  assert.equal(summary.groups.overseas.totals.amount, 800)
+  assert.equal(summary.groups.overseas.suppliers.length, 1)
+  assert.equal(summary.groups.overseas.suppliers[0].supplierName, hwSupplier.userName)
+  assert.equal(summary.groups.overseas.costCenters[0].amount, 800)
+  // 国内：不含海外账号的单据
+  assert.equal(summary.groups.domestic.totals.billCount, 1)
+  assert.equal(summary.groups.domestic.totals.amount, 500)
+  assert.equal(summary.groups.domestic.suppliers.some(x => x.supplierName === hwSupplier.userName), false)
+  // 合计 = 国内 + 海外
+  assert.equal(summary.totals.billCount, 2)
+  assert.equal(summary.totals.amount, 1300)
+  assert.equal(Number((summary.groups.domestic.totals.amount + summary.groups.overseas.totals.amount).toFixed(2)), 1300)
+})

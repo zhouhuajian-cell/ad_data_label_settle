@@ -1858,32 +1858,8 @@ function restoreCostCentersToBillBase(bill) {
   return { previousTotal, restoredTotal: base }
 }
 
-export function settlementSummary(user, query = {}) {
-  requireBillRoles(user)
-  const period = String(query.period || '').trim()
-  const projectId = Number(query.projectId || 0)
-  const dateFrom = String(query.dateFrom || '').trim()
-  const dateTo = String(query.dateTo || '').trim()
-
-  let list = bills.slice()
-  if (isSupplierOnly(user)) {
-    const asSettlementParty = hasRole(user, ROLE.SETTLEMENT)
-    list = list.filter(b => sameSupplier(b, user) || (asSettlementParty && b.status === 'PENDING_SETTLEMENT'))
-  }
-  if (period) list = list.filter(b => String(b.period || '') === period)
-  if (projectId) list = list.filter(b => b.projectId === projectId)
-  if (dateFrom) list = list.filter(b => String(b.createdAt || '') >= dateFrom)
-  if (dateTo) list = list.filter(b => String(b.createdAt || '') <= dateTo + ' 23:59:59')
-
-  // 报表金额口径：对外结算以统结方提交的金额为准，故单据金额优先取「统结方在该单上提交的金额」；
-  // 尚未走到统结环节的单据（独立结算供应商、流程中的单）退回单据自己的金额兜底。
-  // 只影响本报表的金额汇总，不改动单据的明细、核算与确认记录。
-  const payableOf = (b) => {
-    const submitted = settlementCostCenterBasis(b)
-    if (submitted !== null) return submitted
-    const p = b.finance?.payableAmount
-    return Number(p === undefined || p === null ? b.totalAmount : p) || 0
-  }
+// 单个分组（国内 / 海外采集）的汇总计算：输入已按权限与筛选条件过滤好的单据列表
+function summarizeBillList(list, payableOf) {
   const isSettled = (b) => b.status === 'APPROVED'
   const isPending = (b) => b.status !== 'APPROVED' && b.status !== 'REJECTED'
 
@@ -1993,7 +1969,7 @@ export function settlementSummary(user, query = {}) {
       billCount: r.billCount,
       avgRatio: r.billCount ? roundPercent(r.ratioSum / r.billCount) : 0,
       supplierCount: r.suppliers.size,
-      // 金额占比（相对全部成本中心金额合计）
+      // 金额占比（相对本分组成本中心金额合计）
       amountPercent: 0
     }))
     .sort((a, b) => b.amount - a.amount)
@@ -2016,7 +1992,6 @@ export function settlementSummary(user, query = {}) {
     .sort((a, b) => b.amount - a.amount)
 
   return {
-    filters: { period, projectId: projectId || null, dateFrom, dateTo },
     totals: {
       ...totals,
       amount: roundMoney(totals.amount), settledAmount: roundMoney(totals.settledAmount),
@@ -2040,5 +2015,50 @@ export function settlementSummary(user, query = {}) {
     costCenters,
     periods: Object.values(periodMap).sort((a, b) => String(a.period).localeCompare(String(b.period))),
     projects: Object.values(projectMap).map(p => ({ ...p, amount: roundMoney(p.amount), settledAmount: roundMoney(p.settledAmount) })).sort((a, b) => b.amount - a.amount)
+  }
+}
+
+export function settlementSummary(user, query = {}) {
+  requireBillRoles(user)
+  const period = String(query.period || '').trim()
+  const projectId = Number(query.projectId || 0)
+  const dateFrom = String(query.dateFrom || '').trim()
+  const dateTo = String(query.dateTo || '').trim()
+
+  let list = bills.slice()
+  if (isSupplierOnly(user)) {
+    const asSettlementParty = hasRole(user, ROLE.SETTLEMENT)
+    list = list.filter(b => sameSupplier(b, user) || (asSettlementParty && b.status === 'PENDING_SETTLEMENT'))
+  }
+  if (period) list = list.filter(b => String(b.period || '') === period)
+  if (projectId) list = list.filter(b => b.projectId === projectId)
+  if (dateFrom) list = list.filter(b => String(b.createdAt || '') >= dateFrom)
+  if (dateTo) list = list.filter(b => String(b.createdAt || '') <= dateTo + ' 23:59:59')
+
+  // 报表金额口径：对外结算以统结方提交的金额为准，故单据金额优先取「统结方在该单上提交的金额」；
+  // 尚未走到统结环节的单据（独立结算供应商、流程中的单）退回单据自己的金额兜底。
+  // 只影响本报表的金额汇总，不改动单据的明细、核算与确认记录。
+  const payableOf = (b) => {
+    const submitted = settlementCostCenterBasis(b)
+    if (submitted !== null) return submitted
+    const p = b.finance?.payableAmount
+    return Number(p === undefined || p === null ? b.totalAmount : p) || 0
+  }
+
+  // 国内 / 海外采集分开统计：按「账号」归类——供应商账号当前持「海外数据采集(20)」角色的单据归海外，
+  // 其余归国内；两组各自汇总金额、供应商明细、成本中心分布，互不混入。
+  const isOverseasBill = (b) => resolveOverseasCollect(b.supplierName)
+  const overseasList = list.filter(isOverseasBill)
+  const domesticList = list.filter(b => !isOverseasBill(b))
+
+  const all = summarizeBillList(list, payableOf)
+  return {
+    filters: { period, projectId: projectId || null, dateFrom, dateTo },
+    // 兼容旧字段：全部单据合计（页面分组展示用 groups）
+    ...all,
+    groups: {
+      domestic: summarizeBillList(domesticList, payableOf),
+      overseas: summarizeBillList(overseasList, payableOf)
+    }
   }
 }
