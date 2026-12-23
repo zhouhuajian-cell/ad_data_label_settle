@@ -31,7 +31,7 @@ export const ITEM_STATUS_MAP = {
 export const ANNOTATE_TYPES = ['2D拉框', '3D点云标注', '语义分割', '车道线标注', 'Vslam', '数据闭环', 'CNN', 'AEB', 'OBJ']
 
 // 成本中心备选（结算单里可下拉选择，也可现场输入新增）
-export const COST_CENTER_OPTIONS = ['端到端项目', '端到端小车项目', 'M57项目', 'overseas项目', 'G91项目', '商用车项目']
+export const COST_CENTER_OPTIONS = ['端到端项目', '端到端小车项目', 'M57项目', 'overseas项目', 'G91项目', '商用车项目', 'overseas数据采集项目']
 
 export const ROLE_TYPE = {
   CLIENT_PM: 1,

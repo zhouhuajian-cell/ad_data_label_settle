@@ -49,12 +49,28 @@ export function buildColumnMap(rows, patterns) {
   }
 
   const header = (rows[headerIndex] || []).map((h, i) => ({ text: String(h || '').trim(), index: i }))
-  const findCol = (list) => {
-    const found = header.find(h => h.text && list.some(p => h.text.includes(p) || new RegExp(p, 'i').test(h.text)))
-    return found ? found.index : null
+  const matchList = (text, list) => list.some(p => text.includes(p) || new RegExp(p, 'i').test(text))
+  const findCol = (list, field) => {
+    const hits = header.filter(h => h.text && matchList(h.text, list))
+    if (!hits.length) return null
+    // 金额列同时有「未税」「含税」时，优先取含税（实际结算口径，如：合计（含税））
+    if (field === 'amount') {
+      const taxed = hits.find(h => /含税|价税合计/.test(h.text) && !/未税|不含税|税前/.test(h.text))
+      if (taxed) return taxed.index
+      const plain = hits.find(h => !/未税|不含税|税前/.test(h.text))
+      if (plain) return plain.index
+    }
+    // 单价列同时有含税/未税时，优先取含税单价；再优先真正带「单价/价格」的列，避免被「费用项」这类列名误命中
+    if (field === 'unitPrice') {
+      const taxed = hits.find(h => /含税/.test(h.text) && !/未税|不含税/.test(h.text))
+      if (taxed) return taxed.index
+      const real = hits.find(h => /单价|价格|price|结算价/i.test(h.text) && !/费用项|费用类别|合计|金额|总额/.test(h.text))
+      if (real) return real.index
+    }
+    return hits[0].index
   }
   const colMap = {}
-  for (const [field, list] of matchers) colMap[field] = findCol(list)
+  for (const [field, list] of matchers) colMap[field] = findCol(list, field)
   const headerText = header.map(h => h.text).filter(Boolean)
   return {
     colMap,
@@ -121,7 +137,7 @@ export async function parseAcceptanceExcel(user, body) {
 
   const meta = buildColumnMap(rows, {
     // 「成本类目」兼容海外数采结算单模板（如：柏通-智驾南美四国数）：成本类目 / 数量 / 单位 / 类别 / 含税单价（元） / 含税总价（元） / 备注
-    taskName: ['批次', '任务名', '任务', '测区', '单据', '单号', '名称', '项目', '路段', '成本类目', '费用类目', '成本项', '费用项', '类目', 'task', 'name', 'no'],
+    taskName: ['批次', '任务名', '任务', '测区', '单据', '单号', '名称', '项目', '路段', '成本类目', '费用类目', '成本项', '类目', 'task', 'name', 'no'],
     dataType: ['数据类型', '类型', '标注类型', 'type'],
     unit: ['单位', '规格', 'unit'],
     acceptDate: ['验收日期', '验收时间', '结算日期', '日期', 'date'],
@@ -132,6 +148,20 @@ export async function parseAcceptanceExcel(user, body) {
     remark: ['备注', '说明', 'remark', 'note']
   })
   const { colMap, columns } = meta
+  const headerRow = rows[meta.headerIndex] || []
+  const headerTextAt = (idx) => (idx === null || idx === undefined ? '' : String(headerRow[idx] ?? '').trim())
+
+  // 兼容「费用项」为费用大类（纵向合并）+ 下一列（表头是项目名，如 MAXI欧洲项目）为具体费用明细项的模板：
+  // 例：费用项 | MAXI欧洲项目 | 数量 | 采集单价(元) | 合计（未税） | 合计（含税） | 备注
+  if (colMap.taskName === null) {
+    const catIdx = headerRow.findIndex(h => /^(费用项|费用类别|费用大类|费用分类)$/.test(String(h || '').trim()))
+    if (catIdx >= 0) {
+      const used = new Set(Object.values(colMap).filter(v => v !== null && v !== undefined))
+      for (let idx = catIdx + 1; idx < Math.min(headerRow.length, catIdx + 4); idx++) {
+        if (String(headerRow[idx] ?? '').trim() && !used.has(idx)) { colMap.taskName = idx; break }
+      }
+    }
+  }
 
   // 表头自检：名称列必须有，数量/金额至少一个 —— 否则就是没认对表头，直接报错而不是生成一堆 0
   if (colMap.taskName === null) {
@@ -157,6 +187,11 @@ export async function parseAcceptanceExcel(user, body) {
 
   // 口径：表里有什么列就产出什么字段，不额外补 数据类型/验收日期/数据路径/备注 这类空字段
   const hasCol = (key) => colMap[key] !== null && colMap[key] !== undefined
+  // 单价为未税、金额列取的是含税合计（如「采集单价(元)」+「合计（含税）」）：
+  // 行金额直接用表里的含税金额（不能用 数量×未税单价 重算），建议公式用「金额」
+  const unitPriceHeader = headerTextAt(colMap.unitPrice)
+  const amountHeader = headerTextAt(colMap.amount)
+  const taxIncludedAmount = /含税|价税合计/.test(amountHeader) && !/未税|不含税|税前/.test(amountHeader) && !/含税|价税/.test(unitPriceHeader)
   const SUM_ROW_RE = /^(小计|合计|总计|总合计|共计|subtotal|total)([（(].*)?$/i
   const items = []
   for (let i = meta.headerIndex + 1; i < rows.length; i++) {
@@ -171,12 +206,13 @@ export async function parseAcceptanceExcel(user, body) {
     if (SUM_ROW_RE.test(taskName.replace(/\s+/g, ''))) continue
     // 成本类目清单模板里有大量「数量 0、无单价、无金额」的占位行，跳过这些空行；有数量或金额的行仍保留
     if (quantity === 0 && unitPrice === 0 && declaredAmount === 0) continue
+    const computedAmount = computeRowAmount({ quantity, unitPrice, amount: declaredAmount })
     const item = {
       seq: items.length + 1,
       taskName,
       quantity,
       unitPrice,
-      amount: computeRowAmount({ quantity, unitPrice, amount: declaredAmount })
+      amount: taxIncludedAmount && declaredAmount > 0 ? declaredAmount : computedAmount
     }
     for (const key of ['unit', 'dataType', 'acceptDate', 'dataPath', 'remark']) {
       if (hasCol(key)) item[key] = pick(r, key)
@@ -189,7 +225,7 @@ export async function parseAcceptanceExcel(user, body) {
   const hasUnitPrice = colMap.unitPrice !== null && colMap.unitPrice !== undefined
   return {
     items, total: items.length, columns,
-    suggestedFormula: hasUnitPrice ? '数量*单价' : '金额',
+    suggestedFormula: taxIncludedAmount ? '金额' : (hasUnitPrice ? '数量*单价' : '金额'),
     hasUnitPrice, hasAmount: colMap.amount !== null,
     headerIndex: meta.headerIndex,
     headerText: meta.headerText,
