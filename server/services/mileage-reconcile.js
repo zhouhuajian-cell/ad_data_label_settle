@@ -112,8 +112,8 @@ async function fetchMonthlyMileage(region, period) {
 }
 
 export async function mileageReconciliation(user, query = {}) {
-  if (!hasRole(user, ROLE.CLIENT_PM) && !hasRole(user, ROLE.FINANCE)) {
-    throw new ApiError(403, 'FORBIDDEN', '仅管理员或财务可查看里程结算校对')
+  if (!hasRole(user, ROLE.CLIENT_PM) && !hasRole(user, ROLE.FINANCE) && !hasRole(user, ROLE.OA_SETTLEMENT)) {
+    throw new ApiError(403, 'FORBIDDEN', '仅管理员、财务或 OA 结算专员可查看里程结算校对')
   }
   const period = String(query.period || '').trim()
   const projectId = Number(query.projectId || 0)

@@ -161,8 +161,8 @@ const canViewBills = computed(() => canAccessBills(userInfo.value))
 const canSubmitBill = computed(() => hasAnyRole(userInfo.value, [ROLE_TYPE.CLIENT_PM, ROLE_TYPE.VENDOR_TL]))
 // 财务结算页：财务与甲方PM
 const canViewSettlement = computed(() => hasAnyRole(userInfo.value, [ROLE_TYPE.CLIENT_PM, ROLE_TYPE.FINANCE]))
-// 数据仪表盘（结算汇总看板）：甲方PM 与财务看结算全貌
-const canViewSummary = computed(() => hasAnyRole(userInfo.value, [ROLE_TYPE.CLIENT_PM, ROLE_TYPE.FINANCE]))
+// 数据仪表盘（结算汇总看板）：甲方PM、财务、OA结算专员只读查看
+const canViewSummary = computed(() => hasAnyRole(userInfo.value, [ROLE_TYPE.CLIENT_PM, ROLE_TYPE.FINANCE, ROLE_TYPE.OA_SETTLEMENT]))
 const roleSummary = computed(() => roleLabelsOf(userInfo.value).join(' / ') || '-')
 
 watch(isFold, (val) => {

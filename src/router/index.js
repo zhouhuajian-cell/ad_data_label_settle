@@ -30,7 +30,7 @@ const routes = [
       { path: '/task/detail/:id', name: 'TaskDetail', component: () => import('@/views/task/detail.vue'), meta: { title: '任务详情' } },
       { path: '/message', name: 'Message', component: () => import('@/views/message/index.vue'), meta: { title: '消息中心' } },
       { path: '/supplier/dashboard', name: 'SupplierDashboard', component: () => import('@/views/supplier/dashboard.vue'), meta: { title: '供应商门户', roles: [3, 4] } },
-      { path: '/supplier/list', name: 'SettlementSummary', component: () => import('@/views/supplier/list.vue'), meta: { title: '数据仪表盘', roles: [1, 14] } },
+      { path: '/supplier/list', name: 'SettlementSummary', component: () => import('@/views/supplier/list.vue'), meta: { title: '数据仪表盘', roles: [1, 14, 18] } },
       { path: '/supplier/projects', name: 'ProjectManage', component: () => import('@/views/supplier/projects.vue'), meta: { title: '项目管理', roles: [1, 3, 7] } },
       { path: '/supplier/performance', name: 'Performance', component: () => import('@/views/supplier/performance.vue'), meta: { title: '绩效分析', roles: [3] } },
       // 数据验收进度：供应商上传已验收数据 → 工程师/财务/统结方/负责人/算法 逐环节确认

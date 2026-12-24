@@ -124,7 +124,7 @@ export function getProjectDetail(user, projectId) {
 }
 
 // 结算确认单按项目结算：项目下拉对发起方与四级确认人开放（只读精简字段）
-const PROJECT_OPTION_ROLES = [1, 2, 3, 7, 13, 14, 15, 16]
+const PROJECT_OPTION_ROLES = [1, 2, 3, 7, 13, 14, 15, 16, 18]
 
 export function listProjectOptions(user) {
   if (!hasAnyRole(user, PROJECT_OPTION_ROLES)) {
