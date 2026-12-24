@@ -82,6 +82,8 @@ export async function initFinanceDb() {
       created_at DATETIME NULL,
       updated_at DATETIME NULL,
       approved_at DATETIME NULL,
+      settlement_exempt TINYINT NOT NULL DEFAULT 0,
+      overseas_collect TINYINT NOT NULL DEFAULT 0,
       UNIQUE KEY uk_bill_no (bill_no),
       KEY idx_status (status),
       KEY idx_supplier (supplier_id),
@@ -125,6 +127,9 @@ async function ensureColumns(p) {
     [BILLS, 'comparison', "JSON NULL"],
     [BILLS, 'urges', "JSON NULL"],
     [BILLS, 'supplier_submits', "JSON NULL"],
+    // 身份快照必须落库：否则账号改名后重启会丢失海外采集/独立结算身份，历史单据被打回国内链路
+    [BILLS, 'settlement_exempt', "TINYINT NOT NULL DEFAULT 0"],
+    [BILLS, 'overseas_collect', "TINYINT NOT NULL DEFAULT 0"],
     [ITEMS, 'unit', "VARCHAR(16) NULL"]
   ]
   for (const [table, col, def] of wanted) {
@@ -195,7 +200,9 @@ function rowToBill(r) {
     createdAt: r.created_at || '', updatedAt: r.updated_at || '', approvedAt: r.approved_at || null,
     comparison: parseJson(r.comparison),
     urges: parseJson(r.urges) || [],
-    supplierSubmits: parseJson(r.supplier_submits) || []
+    supplierSubmits: parseJson(r.supplier_submits) || [],
+    settlementExempt: !!Number(r.settlement_exempt || 0),
+    overseasCollect: !!Number(r.overseas_collect || 0)
   }
 }
 
@@ -230,7 +237,9 @@ function billParams(b) {
     b.createdBy ?? null, b.createdByName ?? null, b.createdAt ?? null, b.updatedAt ?? null, b.approvedAt ?? null,
     json(b.comparison),
     json(b.urges || []),
-    json(b.supplierSubmits || [])
+    json(b.supplierSubmits || []),
+    b.settlementExempt ? 1 : 0,
+    b.overseasCollect ? 1 : 0
   ]
 }
 
@@ -249,8 +258,9 @@ export async function saveBill(bill) {
        formula, coefficient, cost_centers, attachments,
        assignees, assignee_id, assignee_name, assigned_by, assigned_at,
        source_file_name, import_mode, remark, finance, confirms, rejections,
-       created_by, created_by_name, created_at, updated_at, approved_at, comparison, urges, supplier_submits)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+       created_by, created_by_name, created_at, updated_at, approved_at, comparison, urges, supplier_submits,
+       settlement_exempt, overseas_collect)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
      ON DUPLICATE KEY UPDATE
        project_id=VALUES(project_id), project_name=VALUES(project_name), supplier_id=VALUES(supplier_id),
        supplier_name=VALUES(supplier_name), batch_name=VALUES(batch_name), period=VALUES(period),
@@ -263,7 +273,8 @@ export async function saveBill(bill) {
        source_file_name=VALUES(source_file_name), import_mode=VALUES(import_mode), remark=VALUES(remark),
        finance=VALUES(finance), confirms=VALUES(confirms), rejections=VALUES(rejections),
        updated_at=VALUES(updated_at), approved_at=VALUES(approved_at), comparison=VALUES(comparison),
-       urges=VALUES(urges), supplier_submits=VALUES(supplier_submits)`,
+       urges=VALUES(urges), supplier_submits=VALUES(supplier_submits),
+       settlement_exempt=VALUES(settlement_exempt), overseas_collect=VALUES(overseas_collect)`,
     billParams(bill)
   )
 }
