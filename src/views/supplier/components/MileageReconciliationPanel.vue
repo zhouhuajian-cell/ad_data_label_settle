@@ -4,7 +4,7 @@
       <div class="mileage-head">
         <div>
           <span class="card-title">里程结算校对（按月）</span>
-          <span class="mileage-rule">结算金额 ÷ 当月 2M 里程（GPS 覆盖 ∩ 2M 录制）→ 元/km；≤30 正常（低于20也正常），>30 异常</span>
+          <span class="mileage-rule">结算金额 ÷ 当月 2M 里程 → 元/km；≤30 正常，>30 异常</span>
         </div>
         <div class="mileage-tools">
           <div class="period-filter">
@@ -25,17 +25,16 @@
     </template>
 
     <div class="mileage-note">
-      口径：海外里程分析平台的「2M 里程」= GPS 覆盖 ∩ 2M 录制（当月合计，covered_2m_m）；按结算周期（自然月）对照。
-      <b>东南亚（泰国）与东南亚（印尼）的 2M 里程合并为「东南亚（泰国+印尼）」一起计算。</b>
-      数据来源：<a :href="data.source" target="_blank" rel="noopener">{{ data.source }}</a>
-      <span v-if="data.generatedAt"> · 校对时间 {{ formatTime(data.generatedAt) }}</span>
+      口径：2M 里程 = GPS 覆盖 ∩ 2M 录制；泰国、印尼合并计算。
+      来源：<a :href="data.source" target="_blank" rel="noopener">里程分析平台</a>
+      <span v-if="data.generatedAt"> · 校对 {{ formatTime(data.generatedAt) }}</span>
     </div>
 
     <!-- 按地区汇总：总成本 / 总里程（加权） -->
     <div v-if="regionRows.length" class="region-block">
       <div class="sub-title">
         按地区汇总（总成本 / 总里程）
-        <span class="sub-tip">总成本/里程 = 地区结算金额合计 ÷ 2M里程合计（加权）；采集周期为该地区 2M 里程实际有数据的起止日期；全部周期时里程取该地区全量（含未上传结算单的月份），选具体周期时取当月</span>
+        <span class="sub-tip">总成本/里程 = 金额合计 ÷ 2M 里程合计（加权）</span>
       </div>
       <el-table :data="regionRows" border size="small">
         <el-table-column label="数据地区" prop="region" min-width="200" />
