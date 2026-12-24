@@ -21,7 +21,7 @@
           </div>
           <!-- 海外数据采集（角色20）：只需 OA 结算确认 -->
           <el-alert v-if="detail.overseasCollect" type="info" :closable="false" show-icon class="mb12"
-            title="本单为海外数据采集：无需工程师确认/财务指派，由 OA 结算专员（彭桂苹）确认后即通过；站内提醒，不推飞书。" />
+            title="本单为海外数据采集：供应商提交后由 OA 结算专员彭桂苹确认即通过，无需工程师确认/财务指派；通知推送飞书群。" />
           <!-- 独立结算（角色19）：与统结方无合同，链路里没有统结方/财务二次确认两环节 -->
           <el-alert v-if="detail.settlementExempt" type="info" :closable="false" show-icon class="mb12"
             title="本单为独立结算：不经统一结算方，财务确认后直接流转至负责人。" />

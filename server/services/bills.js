@@ -12,24 +12,7 @@ import {
 } from '../repositories/finance-db.js'
 import { nowText, todayText } from '../lib/time.js'
 import { MONEY_DECIMALS, roundMoney, roundPercent } from '../lib/money.js'
-import { notifyRoles as rawNotifyRoles, notifyByRole as rawNotifyByRole, createNotification as rawCreateNotification, markRefReadForUsers } from './notifications.js'
-
-// ===== 海外数据采集单据：站内通知照常落库，但不推送飞书群 =====
-// 按通知关联的单据（refId）统一判断：海外单据的所有通知（待 OA 确认、完成回执、抄送等）都带 feishu:false；
-// 其他单据保持原样（仍走飞书）。调用方不用逐个传选项。
-function feishuOptionForBill(refId, options = {}) {
-  const b = bills.find(x => Number(x.id) === Number(refId))
-  return b && isOverseasCollect(b) ? { ...options, feishu: false } : options
-}
-function notifyRoles(roles, type, title, content, refType, refId, options = {}) {
-  return rawNotifyRoles(roles, type, title, content, refType, refId, feishuOptionForBill(refId, options))
-}
-function notifyByRole(supplierName, roles, type, title, content, refType, refId, options = {}) {
-  return rawNotifyByRole(supplierName, roles, type, title, content, refType, refId, feishuOptionForBill(refId, options))
-}
-function createNotification(targetUserIds, type, title, content, refType, refId, options = {}) {
-  return rawCreateNotification(targetUserIds, type, title, content, refType, refId, feishuOptionForBill(refId, options))
-}
+import { notifyRoles, notifyByRole, createNotification, markRefReadForUsers } from './notifications.js'
 import {
   BILL_STAGES, BILL_STATUS, ROLE,
   currentStage, deriveStatus, assertSupplierVisible, assertConfirmable, computeRowAmount, stageCount,

@@ -62,7 +62,7 @@ export const ROLE_TYPE = {
   OA_SETTLEMENT: 18,
   // 独立结算：供应商侧身份——与统一结算方无合同，单据财务确认后直达负责人
   INDEPENDENT_SETTLE: 19,
-  // 海外数据采集：供应商侧身份——单据走最短链路（仅 OA 结算确认，不推飞书）
+  // 海外数据采集：供应商侧身份——单据走最短链路（仅 OA 结算确认，通知推飞书群）
   OVERSEAS_COLLECT: 20
 }
 
