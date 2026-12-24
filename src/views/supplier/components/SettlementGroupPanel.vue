@@ -316,7 +316,7 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.group-panel { display: flex; flex-direction: column; gap: 14px; }
+.group-panel { display: flex; flex-direction: column; gap: 16px; }
 .group-head { display: flex; align-items: center; gap: 10px; padding: 2px 2px 0; }
 .group-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
 .group-title { font-size: 19px; font-weight: 700; color: var(--text-1); letter-spacing: 0.3px; }

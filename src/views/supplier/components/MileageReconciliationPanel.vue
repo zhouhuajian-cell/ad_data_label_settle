@@ -58,8 +58,9 @@
       </el-table>
     </div>
 
-    <div class="sub-title">按月明细</div>
-    <el-table :data="rows" border size="small" :default-sort="{ prop: 'period', order: 'descending' }">
+    <div class="monthly-block">
+      <div class="sub-title">按月明细</div>
+      <el-table :data="rows" border size="small" :default-sort="{ prop: 'period', order: 'descending' }">
       <el-table-column label="结算周期" prop="period" width="100" sortable />
       <el-table-column label="项目" prop="projectName" min-width="160" show-overflow-tooltip />
       <el-table-column label="数据地区" prop="region" width="130">
@@ -88,6 +89,7 @@
       </el-table-column>
     </el-table>
     <el-empty v-if="!rows.length" :image-size="70" description="暂无海外结算数据可校对" />
+    </div>
   </el-card>
 </template>
 
@@ -140,9 +142,10 @@ function formatTime (iso) {
 .mileage-tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .period-filter { display: flex; align-items: center; gap: 6px; }
 .filter-label { font-size: 12px; color: var(--text-3); white-space: nowrap; }
-.mileage-note { font-size: 12px; color: var(--text-3); line-height: 1.7; margin: 2px 0 8px; }
-.region-block { margin-bottom: 12px; }
-.sub-title { font-size: 13px; font-weight: 600; color: var(--text-2); margin: 8px 0 6px; }
+.mileage-note { font-size: 12px; color: var(--text-3); line-height: 1.7; margin: 2px 0 0; }
+/* 每个表格区块间距统一 16px（与页面卡片间距一致） */
+.region-block, .monthly-block { margin-top: 16px; }
+.sub-title { font-size: 13px; font-weight: 600; color: var(--text-2); margin: 0 0 8px; }
 .sub-tip { font-weight: 400; font-size: 12px; color: var(--text-3); margin-left: 10px; }
 .mileage-note a { color: var(--primary, #3d63dd); text-decoration: none; }
 .unit { font-size: 11px; color: var(--text-3); }
