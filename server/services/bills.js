@@ -192,8 +192,23 @@ function nextId(list) {
 function makeBillNo() {
   const day = todayText().replace(/-/g, '')
   const prefix = 'YS' + day
-  const used = bills.filter(b => String(b.billNo || '').startsWith(prefix)).length
-  return prefix + String(used + 1).padStart(3, '0')
+  // 不能按「当天单据数量 +1」生成：删过单后数量变小，会生成已存在的单号，
+  // 而 bills_finance 的 uk_bill_no 冲突时 saveBill 的 ON DUPLICATE KEY UPDATE 会覆盖旧单！
+  // 这里取当天已有单号的最大序号 +1，并避开任何已存在的单号。
+  let max = 0
+  for (const b of bills) {
+    const no = String(b.billNo || '')
+    if (!no.startsWith(prefix)) continue
+    const n = Number(no.slice(prefix.length))
+    if (Number.isFinite(n)) max = Math.max(max, n)
+  }
+  let seq = max + 1
+  let no = prefix + String(seq).padStart(3, '0')
+  while (bills.some(b => String(b.billNo || '') === no)) {
+    seq += 1
+    no = prefix + String(seq).padStart(3, '0')
+  }
+  return no
 }
 
 function requireBillRoles(user) {

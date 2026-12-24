@@ -1052,3 +1052,21 @@ test('数据仪表盘：海外分组按项目给出金额分布（上研 / 汉�
   // 国内分组不受影响
   assert.equal(summary.groups.domestic.projects.some(p => p.projectId === 911), false)
 })
+
+test('单号生成：删除单据后再建单，单号不重复、不会覆盖旧单', async () => {
+  const mk = async (name) => createBill(supplierA, {
+    projectId: PROJECT_ID, batchName: name + '-' + (++seq), period: '2034-10',
+    attachments: [{ storedName: 'bills/fixture.csv', originalName: 'f.csv', size: 1 }],
+    costCenters: [{ name: 'M57', ratio: 100 }], items: [{ taskName: name, quantity: 1, unitPrice: 1 }]
+  })
+  const b1 = await mk('No-A')
+  const b2 = await mk('No-B')
+  await deleteBill(pm, b1.id) // 删除较小的一张（当天单号数量-1，旧逻辑会生成重复单号）
+  const b3 = await mk('No-C')
+  const nos = bills.map(b => b.billNo)
+  assert.equal(new Set(nos).size, nos.length, '全部单据单号必须唯一')
+  assert.notEqual(b3.billNo, b2.billNo)
+  const old = await getBillDetail(pm, b2.id)
+  assert.equal(old.batchName, b2.batchName, '旧单不能被同单号新单覆盖')
+  assert.equal(old.totalAmount, 1)
+})
