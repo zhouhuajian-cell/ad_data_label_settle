@@ -34,7 +34,7 @@
     <div v-if="regionRows.length" class="region-block">
       <div class="sub-title">
         按地区汇总（总成本 / 总里程）
-        <span class="sub-tip">总成本/里程 = 地区结算金额合计 ÷ 2M里程合计（加权），不是各月单价简单平均</span>
+        <span class="sub-tip">总成本/里程 = 地区结算金额合计 ÷ 2M里程合计（加权）；全部周期时里程取该地区全量（含未上传结算单的月份），选具体周期时取当月</span>
       </div>
       <el-table :data="regionRows" border size="small">
         <el-table-column label="数据地区" prop="region" min-width="220" />

@@ -63,14 +63,19 @@ function monthRange(period) {
   return { from: `${m[1]}-${m[2]}-01`, to: `${m[1]}-${m[2]}-${String(last).padStart(2, '0')}` }
 }
 
+// period 为空 = 该地区里程平台全量（所有日期）；传 YYYY-MM = 该自然月
 async function fetchMonthlyMileage(region, period) {
-  const range = monthRange(period)
-  if (!range) return null
-  const key = `${region}|${period}`
+  let range = null
+  if (period) {
+    range = monthRange(period)
+    if (!range) return null
+  }
+  const key = `${region}|${period || 'ALL'}`
   const hit = mileageCache.get(key)
   if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.value
   const base = process.env.MILEAGE_API_BASE || MILEAGE_API_DEFAULT
-  const qs = new URLSearchParams({ days: '0', region, date_from: range.from, date_to: range.to })
+  const qs = new URLSearchParams({ days: '0', region })
+  if (range) { qs.set('date_from', range.from); qs.set('date_to', range.to) }
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 8000)
   try {
@@ -165,6 +170,15 @@ export async function mileageReconciliation(user, query = {}) {
   rows.sort((a, b) => String(b.period).localeCompare(String(a.period)) || a.projectName.localeCompare(b.projectName))
 
   // 按地区汇总：总成本 / 总里程（金额合计 ÷ 2M里程合计，加权口径，不是各月单价的简单平均）
+  // 口径：全部周期时，2M 里程取里程平台该地区的全量里程（包含还没上传结算单的月份，如欧洲 9 月）；
+  //       选了具体结算周期时，取该月该地区的 2M 里程。
+  const regionMileage = new Map()
+  for (const r of rows) {
+    if (!r.region || !r.mileageRegion) continue
+    if (regionMileage.has(r.region)) continue
+    try { regionMileage.set(r.region, await fetchMonthlyMileage(r.mileageRegion, period || '')) }
+    catch { regionMileage.set(r.region, null) }
+  }
   const regionMap = new Map()
   for (const r of rows) {
     const key = r.region || '未选择地区'
@@ -172,16 +186,18 @@ export async function mileageReconciliation(user, query = {}) {
       region: key, amount: 0, km: 0, days: 0, billGroups: 0,
       normal: 0, abnormal: 0, missing: 0
     }
-    g.amount += r.amount; g.km += r.km; g.days += r.days; g.billGroups++
+    g.amount += r.amount; g.billGroups++
     if (r.status === 'normal') g.normal++
     else if (r.status === 'abnormal') g.abnormal++
     else if (r.status === 'missing') g.missing++
     regionMap.set(key, g)
   }
   const regionSummary = [...regionMap.values()].map(g => {
-    const ev = evaluateMileageRate(g.amount, g.km)
+    const mm = regionMileage.get(g.region)
+    const km = Number(mm?.km || 0)
+    const ev = evaluateMileageRate(g.amount, km)
     return {
-      ...g, amount: roundMoney(g.amount), km: Number(g.km.toFixed(2)),
+      ...g, amount: roundMoney(g.amount), km: Number(km.toFixed(2)), days: Number(mm?.days || 0),
       rate: ev.rate, status: ev.status
     }
   }).sort((a, b) => b.amount - a.amount)
