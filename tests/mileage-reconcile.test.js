@@ -1,7 +1,7 @@
 // 海外结算 × 里程月度校对：单价规则与项目→地区映射
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { evaluateMileageRate, regionOfProject, mileageRegionOf, mileageKmOf, MILEAGE_RATE_LIMIT } from '../server/services/mileage-reconcile.js'
+import { evaluateMileageRate, regionOfProject, mileageRegionOf, mileageKmOf, manualRegionMileage, MILEAGE_RATE_LIMIT } from '../server/services/mileage-reconcile.js'
 
 test('里程校对：单价 = 金额 ÷ 有效里程；≤30 正常（低于20也正常），>30 异常', () => {
   assert.equal(MILEAGE_RATE_LIMIT, 30)
@@ -36,6 +36,13 @@ test('里程校对：上传地区对接里程平台区域（南美洲细分→�
   assert.equal(mileageRegionOf('中东地区'), '中东地区')
   assert.equal(mileageRegionOf('中国'), '中国')
   assert.equal(mileageRegionOf(''), '')
+})
+
+test('里程校对：东南亚（泰国+印尼）全部周期总里程按 19448 km 校正', () => {
+  assert.equal(manualRegionMileage('东南亚（泰国+印尼）', ''), 19448)
+  // 选具体结算月份时不套用总里程校正，仍按当月 2M 里程
+  assert.equal(manualRegionMileage('东南亚（泰国+印尼）', '2026-08'), null)
+  assert.equal(manualRegionMileage('欧洲地区', ''), null)
 })
 
 test('里程校对：取 2M 覆盖里程（GPS覆盖∩2M录制），不用有效里程', () => {

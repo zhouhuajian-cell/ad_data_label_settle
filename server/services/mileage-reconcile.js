@@ -11,6 +11,14 @@ export const MILEAGE_RATE_LIMIT = 30 // 元/km，超过即异常
 export const MILEAGE_API_DEFAULT = 'http://10.2.248.6:8901'
 const CACHE_TTL_MS = 60 * 1000
 
+// 业务确认的「全部周期」地区总里程校正值（km）：东南亚总里程按里程平台口径 19,448 km 计。
+// 只影响「全部周期」按地区汇总的总里程/总成本每公里；按月明细仍逐月取平台当月 2M 里程。
+export const REGION_MILEAGE_OVERRIDES = { '东南亚（泰国+印尼）': 19448 }
+export function manualRegionMileage(region, period) {
+  if (period) return null
+  return REGION_MILEAGE_OVERRIDES[String(region || '')] ?? null
+}
+
 // 项目 → 里程平台区域。按项目名关键字匹配（业务口径）：
 //   上研海外数据采集 → 东南亚（泰国）；汉桐拉美四国数据采集 → 南美洲地区；莱斯博海外数据采集 → 欧洲地区
 // 以后如果项目名直接带国家/区域（泰国/印尼/欧洲/独联体/南美），也会自动识别。
@@ -232,11 +240,14 @@ export async function mileageReconciliation(user, query = {}) {
     regionMap.set(key, g)
   }
   const regionSummary = [...regionMap.values()].map(g => {
-    const ev = evaluateMileageRate(g.amount, g.km)
+    const manualKm = manualRegionMileage(g.region, period)
+    const km = manualKm === null ? g.km : manualKm
+    const ev = evaluateMileageRate(g.amount, km)
     return {
-      ...g, amount: roundMoney(g.amount), km: Number(g.km.toFixed(2)),
+      ...g, amount: roundMoney(g.amount), km: Number(km.toFixed(2)),
       // 该地区汇总包含的结算周期（升序，如 2026-06、2026-07...）
       periods: [...g.periods].sort(),
+      manualMileage: manualKm !== null,
       rate: ev.rate, status: ev.status
     }
   }).sort((a, b) => b.amount - a.amount)

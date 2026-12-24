@@ -35,6 +35,7 @@
       <div class="sub-title">
         按地区汇总（总成本 / 总里程）
         <span class="sub-tip">总成本/里程 = 金额合计 ÷ 2M 里程合计（加权；只算有结算单的结算月，采集周期不超出结算月）</span>
+        <span v-if="hasManualMileage" class="sub-tip">东南亚总里程按平台口径 19,448 km 计</span>
       </div>
       <el-table :data="regionRows" border size="small">
         <el-table-column label="数据地区" prop="region" min-width="200" />
@@ -112,6 +113,7 @@ const emit = defineEmits(['update:period'])
 const rows = computed(() => props.data?.rows || [])
 const summary = computed(() => props.data?.summary || {})
 const regionRows = computed(() => props.data?.regionSummary || [])
+const hasManualMileage = computed(() => regionRows.value.some(r => r.manualMileage))
 const periodOptions = computed(() => {
   if (props.periods?.length) return props.periods
   return [...new Set(rows.value.map(r => r.period).filter(Boolean))].sort().reverse()
