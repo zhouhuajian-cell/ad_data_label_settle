@@ -16,7 +16,7 @@
 
     <!-- 仪表盘按主题分页：国内 / 海外 / 里程，一屏只看一块 -->
     <el-tabs v-model="activeTab" class="dash-tabs">
-      <el-tab-pane name="domestic">
+      <el-tab-pane name="domestic" lazy>
         <template #label>
           <span class="tab-label">国内结算 <span class="tab-badge">{{ domesticBillCount }} 单</span></span>
         </template>
@@ -29,7 +29,7 @@
         />
       </el-tab-pane>
 
-      <el-tab-pane name="overseas">
+      <el-tab-pane name="overseas" lazy>
         <template #label>
           <span class="tab-label">海外数据采集 <span class="tab-badge">{{ overseasBillCount }} 单</span></span>
         </template>
@@ -42,7 +42,7 @@
         />
       </el-tab-pane>
 
-      <el-tab-pane name="mileage">
+      <el-tab-pane name="mileage" lazy>
         <template #label>
           <span class="tab-label">里程结算校对
             <span v-if="mileageAbnormalCount" class="tab-badge danger">异常 {{ mileageAbnormalCount }}</span>
@@ -61,7 +61,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, watch, nextTick } from 'vue'
 import { Refresh } from '@element-plus/icons-vue'
 import { settlementSummaryApi, mileageReconciliationApi } from '@/api/finance'
 import { listProjectOptionsApi } from '@/api/projects'
@@ -78,6 +78,14 @@ const mileage = ref({ rows: [], summary: {}, threshold: 30, source: '' })
 const domesticBillCount = computed(() => groups.value.domestic?.totals?.billCount || 0)
 const overseasBillCount = computed(() => groups.value.overseas?.totals?.billCount || 0)
 const mileageAbnormalCount = computed(() => mileage.value?.summary?.abnormal || 0)
+
+// 图表在隐藏的 Tab 里初始化会得到 0 宽度而变成空白；切 Tab 时等 DOM 显示后再触发一次 resize
+watch(activeTab, async () => {
+  await nextTick()
+  window.dispatchEvent(new Event('resize'))
+  // tab 切换后布局可能还有一帧延迟，补一次 resize 确保图表拿到真实宽度
+  setTimeout(() => window.dispatchEvent(new Event('resize')), 80)
+})
 
 async function onMileagePeriodChange (v) {
   filters.period = v || ''
