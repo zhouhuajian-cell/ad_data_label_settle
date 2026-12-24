@@ -177,7 +177,7 @@ const projectRows = computed(() => {
 })
 
 const pieTitle = computed(() => (isProjectDimension.value ? '按项目金额分布' : '成本中心金额分布'))
-const barTitle = computed(() => (isProjectDimension.value ? '按供应商（账号）分布' : '按供应商分布'))
+const barTitle = computed(() => (isProjectDimension.value ? '按项目分布（已结 / 未结）' : '按供应商分布'))
 const detailTitle = computed(() => (isProjectDimension.value ? '项目金额分布明细' : '成本中心金额分布明细'))
 const metricLabel = computed(() => (isProjectDimension.value ? '项目' : '成本中心'))
 const metricCount = computed(() => (isProjectDimension.value ? projects.value.length : totals.value.costCenterCount))
@@ -215,6 +215,39 @@ function renderPie () {
 function renderBar () {
   if (!barRef.value) return
   if (!barChart) barChart = echarts.init(barRef.value)
+  // 海外分组：柱状图也按项目分（上研 / 汉桐 / 莱斯博），堆叠展示已结 / 未结
+  if (isProjectDimension.value) {
+    const rows = [...projectRows.value].sort((a, b) => (b.amount || 0) - (a.amount || 0))
+    const settledP = rows.map(r => Number(r.settledAmount) || 0)
+    const unsettledP = rows.map((r, i) => Math.max(0, (Number(r.amount) || 0) - settledP[i]))
+    barChart.setOption({
+      tooltip: {
+        trigger: 'axis',
+        axisPointer: { type: 'shadow' },
+        formatter: (ps) => {
+          const i = ps[0]?.dataIndex
+          const r = rows[i]
+          if (!r) return ''
+          return `${r.projectName}<br/>` +
+            `已结 ¥${formatMoney(settledP[i])} · 未结 ¥${formatMoney(unsettledP[i])}<br/>` +
+            `合计：¥${formatMoney(r.amount)}（${r.billCount} 单）`
+        }
+      },
+      legend: { bottom: 0 },
+      grid: { left: 60, right: 20, top: 20, bottom: 50 },
+      xAxis: {
+        type: 'category',
+        data: rows.map(r => r.shortName),
+        axisLabel: { fontSize: 11, interval: 0 }
+      },
+      yAxis: { type: 'value', axisLabel: { formatter: (v) => (v >= 10000 ? (v / 10000) + '万' : v) } },
+      series: [
+        { name: '已结', type: 'bar', stack: 'amount', data: settledP, itemStyle: { color: '#67c23a' }, barMaxWidth: 52 },
+        { name: '未结', type: 'bar', stack: 'amount', data: unsettledP, itemStyle: { color: '#e6a23c' }, barMaxWidth: 52 }
+      ]
+    }, true)
+    return
+  }
   const rows = [...suppliers.value].sort((a, b) => (b.amount || 0) - (a.amount || 0))
   const ccRows = supplierCostCenters.value
   const settled = rows.map(r => Number(r.settledAmount) || 0)
