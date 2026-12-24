@@ -69,10 +69,17 @@
   --tag-bg: #f0f2f6;
 
   /* --- 阴影层次 --- */
-  --shadow-sm: 0 1px 2px rgba(23, 28, 38, 0.05), 0 1px 3px rgba(23, 28, 38, 0.04);
-  --shadow-md: 0 4px 14px rgba(23, 28, 38, 0.07), 0 2px 4px rgba(23, 28, 38, 0.04);
-  --shadow-lg: 0 16px 40px rgba(23, 28, 38, 0.13);
-  --shadow-primary: 0 4px 14px rgba(61, 99, 221, 0.32);
+  --shadow-sm: 0 1px 2px rgba(23, 28, 38, 0.04), 0 1px 3px rgba(23, 28, 38, 0.03);
+  --shadow-md: 0 6px 18px rgba(23, 28, 38, 0.07), 0 2px 6px rgba(23, 28, 38, 0.04);
+  --shadow-lg: 0 18px 44px rgba(23, 28, 38, 0.14);
+  --shadow-primary: 0 4px 14px rgba(61, 99, 221, 0.3);
+
+  /* --- 动效曲线 --- */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.35, 0.64, 1);
+  --dur-fast: 0.18s;
+  --dur-base: 0.28s;
+  --dur-slow: 0.42s;
 
   /* --- 间距 / 圆角 --- */
   --space-1: 4px;
@@ -153,14 +160,150 @@ body {
   border-color: var(--border) !important;
   border-radius: var(--radius) !important;
   box-shadow: var(--shadow-sm) !important;
-  transition: box-shadow 0.25s ease, transform 0.25s ease;
+  transition: box-shadow var(--dur-base) var(--ease-out),
+    transform var(--dur-base) var(--ease-out),
+    border-color var(--dur-fast) ease;
 }
 .el-card.is-always-shadow { box-shadow: var(--shadow-sm) !important; }
 .el-card.is-hover-shadow:hover,
-.el-card[shadow="hover"]:hover { box-shadow: var(--shadow-md) !important; }
+.el-card[shadow="hover"]:hover {
+  box-shadow: var(--shadow-md) !important;
+  border-color: var(--border-strong) !important;
+  transform: translateY(-2px);
+}
 
-.el-table { --el-table-header-text-color: var(--text-2); --el-table-header-bg-color: var(--surface-2); }
-.el-table th.el-table__cell { font-weight: 600; }
+.el-table {
+  --el-table-header-text-color: var(--text-2);
+  --el-table-header-bg-color: #f4f6fa;
+  --el-table-row-hover-bg-color: #f2f6ff;
+  --el-table-border-color: #ebeff5;
+  border: 1px solid #e6eaf1;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.el-table th.el-table__cell {
+  font-weight: 600;
+  white-space: nowrap;
+  padding: 10px 0;
+  color: #4b5565;
+  background: #f4f6fa;
+  border-bottom: 1px solid #dfe5ee !important;
+}
+.el-table td.el-table__cell {
+  padding: 8px 0;
+  border-bottom: 1px solid #eef1f6;
+}
+.el-table--small th.el-table__cell {
+  padding: 9px 0;
+  font-size: 12.5px;
+}
+.el-table--small td.el-table__cell {
+  padding: 8px 0;
+  font-size: 12.5px;
+}
+.el-table th.el-table__cell .cell {
+  white-space: nowrap;
+}
+.el-table .cell {
+  line-height: 1.45;
+  padding-left: 10px;
+  padding-right: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.el-table--small .cell {
+  padding-left: 10px;
+  padding-right: 10px;
+}
+.el-table .el-table__row { transition: background-color 0.14s ease; }
+.el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell {
+  background: #fafbfd;
+}
+.el-table__inner-wrapper::before { display: none; }
+/* 卡片头部更紧凑整齐 */
+.el-card__header {
+  padding: 12px 18px;
+}
+.el-card__body {
+  padding: 14px 18px;
+}
+.el-progress__text {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px !important;
+  min-width: 40px !important;
+}
+
+/* ===== 通用动效（页面切换 / 面板切换 / 卡片交错入场）===== */
+@keyframes ui-fade-up {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes ui-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes ui-scale-in {
+  from { opacity: 0; transform: scale(0.97) translateY(6px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes ui-shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.animate-fade-up {
+  animation: ui-fade-up var(--dur-slow) var(--ease-out) both;
+}
+.stagger-1 { animation-delay: 40ms; }
+.stagger-2 { animation-delay: 90ms; }
+.stagger-3 { animation-delay: 140ms; }
+.stagger-4 { animation-delay: 190ms; }
+
+/* 路由页面切换过渡 */
+.page-fade-enter-active,
+.page-fade-leave-active {
+  transition: opacity 0.22s var(--ease-out), transform 0.24s var(--ease-out);
+}
+.page-fade-enter-from {
+  opacity: 0;
+  transform: translateY(8px);
+}
+.page-fade-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+/* 表格/内容切换过渡 */
+.panel-switch-enter-active,
+.panel-switch-leave-active {
+  transition: opacity 0.2s var(--ease-out), transform 0.22s var(--ease-out);
+}
+.panel-switch-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+.panel-switch-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+/* 按钮点击微反馈 */
+.el-button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+/* Segmented Radio Group 现代胶囊风格 */
+.el-radio-group {
+  --el-radio-button-checked-bg-color: var(--primary);
+  --el-radio-button-checked-border-color: var(--primary);
+}
+
+/* 尊重系统减弱动效偏好 */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
 
 /* ===== 笔记本适配（13~15 寸，常见 1280~1536 宽）=====
    目标：内容不被挤到换行；超出时优先横向滚动，而不是压缩文字 */

@@ -10,30 +10,36 @@
           </div>
         </div>
       </template>
-      <el-table :data="filtered" border size="small">
-        <el-table-column label="手机号/账号" prop="username" width="130" />
-        <el-table-column label="姓名" prop="userName" width="110" show-overflow-tooltip />
-        <el-table-column label="角色（可多角色）" min-width="220">
+      <el-table :data="filtered" stripe size="small">
+        <el-table-column label="手机号/账号" prop="username" width="150" align="center" />
+        <el-table-column label="姓名" prop="userName" width="120" align="center" />
+        <el-table-column label="角色（可多角色）" min-width="240" align="center">
           <template #default="s">
-            <el-tag v-for="r in s.row.roleTypes" :key="r" size="small" class="role-tag" :type="r === 3 ? 'warning' : 'info'">
-              {{ ROLE_LABELS[r] || r }}
-            </el-tag>
+            <div class="tag-row">
+              <el-tag v-for="r in s.row.roleTypes" :key="r" size="small" :type="r === 3 ? 'warning' : 'info'">
+                {{ ROLE_LABELS[r] || r }}
+              </el-tag>
+            </div>
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="100">
+        <el-table-column label="状态" width="146" align="center">
           <template #default="s">
-            <el-tag :type="s.row.disabled ? 'danger' : 'success'" size="small">{{ s.row.disabled ? '已禁用' : '正常' }}</el-tag>
-            <el-tag v-if="s.row.mustChangePassword" type="warning" size="small" class="role-tag">待改密</el-tag>
+            <div class="tag-row">
+              <el-tag :type="s.row.disabled ? 'danger' : 'success'" size="small">{{ s.row.disabled ? '已禁用' : '正常' }}</el-tag>
+              <el-tag v-if="s.row.mustChangePassword" type="warning" size="small">待改密</el-tag>
+            </div>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="250" fixed="right">
+        <el-table-column label="操作" width="236" align="center" fixed="right">
           <template #default="s">
-            <el-button text size="small" type="primary" @click="openEdit(s.row)">编辑</el-button>
-            <el-popconfirm title="重置为默认密码 123456？该账号下次登录需改密" @confirm="onReset(s.row)">
-              <template #reference><el-button text size="small" type="warning">重置密码</el-button></template>
-            </el-popconfirm>
-            <el-button text size="small" type="warning" @click="onToggleDisabled(s.row)">{{ s.row.disabled ? '启用' : '禁用' }}</el-button>
-            <el-button text size="small" type="danger" @click="onRemove(s.row)">删除</el-button>
+            <div class="op-row">
+              <el-button text size="small" type="primary" @click="openEdit(s.row)">编辑</el-button>
+              <el-popconfirm title="重置为默认密码 123456？该账号下次登录需改密" @confirm="onReset(s.row)">
+                <template #reference><el-button text size="small" type="warning">重置密码</el-button></template>
+              </el-popconfirm>
+              <el-button text size="small" type="warning" @click="onToggleDisabled(s.row)">{{ s.row.disabled ? '启用' : '禁用' }}</el-button>
+              <el-button text size="small" type="danger" @click="onRemove(s.row)">删除</el-button>
+            </div>
           </template>
         </el-table-column>
       </el-table>
@@ -187,6 +193,8 @@ onMounted(() => { loadList() })
 <style scoped>
 .head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .search { width: 180px; margin-right: 8px; }
-.role-tag { margin: 0 4px 3px 0; }
+.tag-row { display: inline-flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; }
+.op-row { display: inline-flex; align-items: center; justify-content: center; gap: 2px; white-space: nowrap; }
+.op-row :deep(.el-button) { margin-left: 0 !important; padding: 4px 6px; }
 .tip { font-size: 12px; color: var(--text-3); line-height: 1.6; margin-top: 2px; }
 </style>

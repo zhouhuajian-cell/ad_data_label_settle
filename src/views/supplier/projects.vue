@@ -108,8 +108,6 @@
                 <el-select :model-value="selectedProject.status" size="small" style="width:104px" @change="(v) => handleStatusChange(selectedProject, v)">
                   <el-option v-for="s in statusOptions" :key="s.value" :label="s.label" :value="s.value" />
                 </el-select>
-                <el-button v-if="selectedProject.status === 'active'" size="small" type="success" :icon="Finished" @click="onArchiveProject">结项归档</el-button>
-                <el-button size="small" :icon="Promotion" @click="onPushFeishu">推送飞书</el-button>
               </template>
             </div>
           </el-card>
@@ -434,17 +432,15 @@ async function loadBillStats() {
 // 统计卡片
 const statCards = computed(() => {
   const active = projectList.value.filter(p => p.status === 'active').length
-  const completed = projectList.value.filter(p => p.status === 'completed').length
   const totalSamples = projectList.value.reduce((a, p) => a + (p.sampleCount || 0), 0)
-  return [
+  const cards = [
     { key: 'projects', val: projectList.value.length, label: '项目总数', color: '#409eff' },
-    { key: 'active', val: active, label: '进行中', color: '#67c23a' },
-    { key: 'completed', val: completed, label: '已完成', color: '#909399' },
-    // 数据生产域关闭时页面主线是结算：末位卡片改看「已结算金额」，与项目下的结算单口径一致
-    showDataModule
-      ? { key: 'samples', val: totalSamples.toLocaleString(), label: '样本总量', color: '#e6a23c' }
-      : { key: 'settled', val: '¥' + formatMoney(billStats.value.approvedAmount || 0), label: '已结算金额', color: '#e6a23c' }
+    { key: 'active', val: active, label: '进行中', color: '#67c23a' }
   ]
+  if (showDataModule) {
+    cards.push({ key: 'samples', val: totalSamples.toLocaleString(), label: '样本总量', color: '#e6a23c' })
+  }
+  return cards
 })
 
 const filteredProjects = computed(() => {
@@ -841,7 +837,7 @@ onUnmounted(() => {
 
 <style scoped>
 .pm-page { display: flex; flex-direction: column; }
-.stat-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 12px; }
+.stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 12px; }
 .stat-card { text-align: center; }
 .stat-num { font-size: 28px; font-weight: bold; }
 .stat-label { color: #909399; margin-top: 6px; font-size: 13px; }

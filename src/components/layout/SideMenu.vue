@@ -1,9 +1,8 @@
 <template>
   <div class="side-wrap" :class="{ fold: isFold }">
     <div class="logo-box">
-      <div class="logo-mark" />
       <span v-if="!isFold" class="logo-title">Maxieye数据协同平台</span>
-      <div class="fold-btn" @click="isFold = !isFold">
+      <div class="fold-btn" :class="{ folded: isFold }" @click="isFold = !isFold">
         <el-icon><ArrowLeft /></el-icon>
       </div>
     </div>
@@ -241,6 +240,7 @@ watch(isFold, (val) => {
   z-index: 5;
   box-shadow: var(--shadow-sm);
 }
+.fold-btn.folded { transform: translateY(-50%) rotate(180deg); }
 .fold-btn:hover { color: var(--primary); box-shadow: var(--shadow-md); }
 .menu-scroll { flex: 1; min-height: 0; padding: 10px 10px; }
 .menu-list {

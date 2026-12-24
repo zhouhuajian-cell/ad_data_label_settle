@@ -35,33 +35,33 @@
         </span>
       </div>
 
-      <el-table v-loading="loading" :data="list" border size="small">
-        <el-table-column label="结算单号" prop="billNo" :width="w(146)" />
-        <el-table-column label="项目" prop="projectName" min-width="130" show-overflow-tooltip />
-        <el-table-column label="供应商" prop="supplierName" :width="w(100)" show-overflow-tooltip />
-        <el-table-column label="基础金额" :width="w(104)" align="right">
+      <el-table v-loading="loading" :data="list" stripe size="small">
+        <el-table-column label="结算单号" prop="billNo" :width="w(136)" align="center" />
+        <el-table-column label="项目" prop="projectName" min-width="140" align="center" show-overflow-tooltip />
+        <el-table-column label="供应商" prop="supplierName" :width="w(104)" align="center" show-overflow-tooltip />
+        <el-table-column label="基础金额" :width="w(104)" align="center">
           <template #default="s">¥{{ formatMoney(s.row.baseAmount) }}</template>
         </el-table-column>
-        <el-table-column label="扣款" :width="w(92)" align="right">
+        <el-table-column label="扣款" :width="w(92)" align="center">
           <template #default="s">
             <span :class="{ 'money-ded': s.row.finance?.deduction }">
               {{ s.row.finance ? formatMoney(s.row.finance.deduction) : '—' }}
             </span>
           </template>
         </el-table-column>
-        <el-table-column label="税率" :width="w(76)" align="right">
+        <el-table-column label="税率" :width="w(64)" align="center">
           <template #default="s">{{ s.row.finance ? s.row.finance.taxRate + '%' : '—' }}</template>
         </el-table-column>
-        <el-table-column label="应付金额" :width="w(116)" align="right">
+        <el-table-column label="应付金额" :width="w(116)" align="center">
           <template #default="s">
             <span v-if="s.row.payableAmount !== null" class="money">¥{{ formatMoney(s.row.payableAmount) }}</span>
             <span v-else class="tip">待核算</span>
           </template>
         </el-table-column>
-        <el-table-column label="核算人" :width="w(90)">
+        <el-table-column label="核算人" :width="w(78)" align="center">
           <template #default="s">{{ s.row.finance?.calculatedByName || '—' }}</template>
         </el-table-column>
-        <el-table-column label="统结对比" :width="w(126)">
+        <el-table-column label="统结对比" :width="w(96)" align="center">
           <template #default="s">
             <template v-if="s.row.comparison">
               <span :class="{ 'cmp-bad': s.row.comparison.exceeded }">{{ s.row.comparison.ratePercent }}%</span>
@@ -70,14 +70,14 @@
             <span v-else class="tip">—</span>
           </template>
         </el-table-column>
-        <el-table-column label="当前环节" :width="w(130)">
+        <el-table-column label="当前环节" min-width="210" align="center">
           <template #default="s">
             <el-tag :type="getBillStatusType(s.row.status)" size="small">{{ getBillStatusText(s.row.status) }}</el-tag>
             <span v-if="s.row.currentHandler" class="tip"> · {{ s.row.currentHandler }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" :width="w(168)" fixed="right">
-          <template #default="s">
+        <el-table-column label="操作" :width="w(196)" align="center" fixed="right">
+          <template #default="s"><div class="op-row">
             <el-button v-if="s.row.status === 'PENDING_BIZ'" text type="primary" @click="openAssign(s.row)">
               {{ s.row.assigneeId ? '改派' : '指派工程师' }}
             </el-button>
@@ -95,7 +95,7 @@
             <el-tooltip v-if="canUrgeRow(s.row)" :content="s.row.urgeCount ? `加急催办当前环节（已催办 ${s.row.urgeCount} 次）` : '加急催办当前环节的处理人'" placement="top">
               <el-button text type="warning" @click="onUrgeRow(s.row)">催办</el-button>
             </el-tooltip>
-            <el-button text type="info" @click="openDetail(s.row.id)">明细</el-button>
+            <el-button text type="info" @click="openDetail(s.row.id)">明细</el-button></div>
           </template>
         </el-table-column>
       </el-table>
@@ -115,7 +115,7 @@
     <!-- 核算弹窗 -->
     <el-dialog v-model="calcVisible" title="财务核算" width="560px" :close-on-click-modal="false">
       <div v-if="calcBill" class="calc-wrap">
-        <el-descriptions :column="2" border size="small" class="mb14">
+        <el-descriptions :column="2" size="small" class="mb14">
           <el-descriptions-item label="结算单号">{{ calcBill.billNo }}</el-descriptions-item>
           <el-descriptions-item label="供应商">{{ calcBill.supplierName }}</el-descriptions-item>
           <el-descriptions-item label="项目">{{ calcBill.projectName || '-' }}</el-descriptions-item>
@@ -421,4 +421,6 @@ onMounted(async () => {
 .cr-item b { font-size: 16px; color: var(--text-1); }
 .cr-main b { color: #18a058; font-size: 20px; }
 @media (max-width: 1180px) { .calc-result { grid-template-columns: 1fr; } }
+.op-row { display: inline-flex; align-items: center; justify-content: center; gap: 2px; white-space: nowrap; }
+.op-row :deep(.el-button) { margin-left: 0 !important; padding: 4px 6px; }
 </style>

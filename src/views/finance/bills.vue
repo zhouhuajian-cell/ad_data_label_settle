@@ -60,13 +60,13 @@
         </span>
       </div>
 
-      <el-table v-loading="loading" :data="list" border size="small">
-        <el-table-column label="结算单号" prop="billNo" width="128" align="center" />
+      <el-table v-loading="loading" :data="list" stripe size="small">
+        <el-table-column label="结算单号" prop="billNo" width="136" align="center" />
         <!-- 项目：弹性列，宽度由 el-table 按剩余空间分配（空间不足时自动压缩并截断） -->
-        <el-table-column label="项目" prop="projectName" min-width="140" align="center" show-overflow-tooltip />
-        <el-table-column label="批次名称" prop="batchName" min-width="72" align="center" show-overflow-tooltip />
-        <el-table-column label="供应商" prop="supplierName" width="86" align="center" show-overflow-tooltip />
-        <el-table-column label="金额(元)" width="102" align="center">
+        <el-table-column label="项目" prop="projectName" min-width="150" align="center" show-overflow-tooltip />
+        <el-table-column label="批次名称" prop="batchName" min-width="88" align="center" show-overflow-tooltip />
+        <el-table-column label="供应商" prop="supplierName" width="104" align="center" show-overflow-tooltip />
+        <el-table-column label="金额(元)" width="118" align="center">
           <template #default="s"><span class="money">¥{{ formatMoney(s.row.totalAmount) }}</span></template>
         </el-table-column>
         <!-- 进度列：圆点 + 短标签，不必悬停即可看懂卡在哪一环（原 150px 挤 7 个点） -->
@@ -80,7 +80,7 @@
               :title="stageLine(s.row)">{{ stageLine(s.row) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="96" align="center">
+        <el-table-column label="操作" width="100" align="center" fixed="right">
           <template #default="s">
             <div class="op-cell">
               <el-button v-if="s.row.isMyTurn" text type="success" @click="openDetail(s.row.id, true)">去确认</el-button>
