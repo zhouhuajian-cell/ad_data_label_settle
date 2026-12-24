@@ -12,7 +12,24 @@ import {
 } from '../repositories/finance-db.js'
 import { nowText, todayText } from '../lib/time.js'
 import { MONEY_DECIMALS, roundMoney, roundPercent } from '../lib/money.js'
-import { notifyRoles, notifyByRole, createNotification, markRefReadForUsers } from './notifications.js'
+import { notifyRoles as rawNotifyRoles, notifyByRole as rawNotifyByRole, createNotification as rawCreateNotification, markRefReadForUsers } from './notifications.js'
+
+// ===== 海外数据采集单据：站内通知照常落库，但不推送飞书群 =====
+// 按通知关联的单据（refId）统一判断：海外单据的所有通知（待 OA 确认、完成回执、抄送等）都带 feishu:false；
+// 其他单据保持原样（仍走飞书）。调用方不用逐个传选项。
+function feishuOptionForBill(refId, options = {}) {
+  const b = bills.find(x => Number(x.id) === Number(refId))
+  return b && isOverseasCollect(b) ? { ...options, feishu: false } : options
+}
+function notifyRoles(roles, type, title, content, refType, refId, options = {}) {
+  return rawNotifyRoles(roles, type, title, content, refType, refId, feishuOptionForBill(refId, options))
+}
+function notifyByRole(supplierName, roles, type, title, content, refType, refId, options = {}) {
+  return rawNotifyByRole(supplierName, roles, type, title, content, refType, refId, feishuOptionForBill(refId, options))
+}
+function createNotification(targetUserIds, type, title, content, refType, refId, options = {}) {
+  return rawCreateNotification(targetUserIds, type, title, content, refType, refId, feishuOptionForBill(refId, options))
+}
 import {
   BILL_STAGES, BILL_STATUS, ROLE,
   currentStage, deriveStatus, assertSupplierVisible, assertConfirmable, computeRowAmount, stageCount,
@@ -683,7 +700,7 @@ function resolveSettlementExempt(supplierName) {
     && hasRole(u, ROLE.INDEPENDENT_SETTLE))
 }
 
-// 供应商是否为「海外数据采集」（持角色 20）：单据走最短链路（工程师确认 → OA 结算确认）。
+// 供应商是否为「海外数据采集」（持角色 20）：单据只需 OA 结算确认，无需工程师确认/财务指派。
 // 与独立结算同理：创建时解析并快照到单据，账号角色变更不影响已建单据的流转路径。
 function resolveOverseasCollect(supplierName) {
   const name = String(supplierName || '').trim()
@@ -1019,7 +1036,7 @@ export async function createBill(user, body) {
     resubmitCount: 0,
     // 独立结算身份快照：创建时按供应商账号所持角色(19)判定，此后不随账号改名而变
     settlementExempt: resolveSettlementExempt(supplierName),
-    // 海外数据采集身份快照：走最短链路（工程师确认 → OA结算确认）
+    // 海外数据采集身份快照：走最短链路（仅 OA 结算确认，无需工程师确认/财务指派）
     overseasCollect: resolveOverseasCollect(supplierName),
     confirms: [],
     rejections: [],
@@ -1032,6 +1049,9 @@ export async function createBill(user, body) {
     updatedAt: nowText(),
     approvedAt: null
   }
+  // 不同身份的链路起点不同（海外采集只剩 OA 确认）：初始就定位到本单首个适用环节
+  bill.currentStage = nextApplicableIndex(bill, 0)
+  bill.status = deriveStatus({ currentStage: bill.currentStage, rejected: false })
   bills.push(bill)
   pushSupplierSubmit(bill, user, { mode: 'create' })
   await saveBill(bill)

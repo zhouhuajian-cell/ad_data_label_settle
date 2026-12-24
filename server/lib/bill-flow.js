@@ -23,7 +23,7 @@ export const ROLE = {
   // 其单据财务确认后直达负责人（跳过「统结方提交」与「财务二次确认」）。
   // 注意：它不改变数据权限，仍是供应商口径（见 isSupplierOnly）。
   INDEPENDENT_SETTLE: 19,
-  // 海外数据采集：供应商侧身份标记——走最短链路（工程师确认 → OA 结算确认）。
+  // 海外数据采集：供应商侧身份标记——走最短链路（仅 OA 结算确认，无需工程师确认/财务指派）。
   // 同样不改变数据权限，仍是供应商口径。
   OVERSEAS_COLLECT: 20
 }
@@ -71,12 +71,12 @@ export function isSettlementExempt(bill) {
 // 每个模板是 BILL_STAGES 的 key 子集（保持链路顺序）：
 //   standard    标准链路：全部 7 个环节
 //   independent 独立结算（角色19）：跳过「统结方提交」与「财务二次确认」
-//   overseas    海外数据采集（角色20）：只保留「工程师确认」与「OA结算确认」
+//   overseas    海外数据采集（角色20）：仅「OA结算确认」一个环节（无需工程师确认 / 财务指派）
 // null 表示不裁剪（走全部环节）
 export const CHAIN_TEMPLATES = {
   standard: null,
   independent: ['BIZ', 'FINANCE', 'LEADER', 'PERCEPTION', 'OA'],
-  overseas: ['BIZ', 'OA']
+  overseas: ['OA']
 }
 
 // 本单适用哪条模板：海外数据采集优先（链路最短），其次独立结算，否则标准

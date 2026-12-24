@@ -916,14 +916,13 @@ test('重新提交后不读历史确认：已办列表、编辑权限、统结�
   assert.deepEqual(fresh.assignees.map(a => a.confirmed), [false, false])
 })
 
-// ===== 海外数据采集身份：最短链路（工程师确认 → OA结算确认）=====
-test('海外数据采集：链路只有两个环节，工程师确认后直达 OA', async () => {
+// ===== 海外数据采集身份：只需 OA（彭桂苹）确认，无需工程师指派 ===== 
+test('海外数据采集：创建后直接待 OA 确认，无需工程师指派', async () => {
   const HW_ID = 950
   if (!users.some(u => u.id === HW_ID)) {
     users.push({ id: HW_ID, username: 'overseas_co', userName: '海外采集供应商', roleType: 3, roleTypes: [3, 20], disabled: false })
   }
   const hwSupplier = { id: HW_ID, roleType: 3, roleTypes: [3, 20], userName: '海外采集供应商' }
-
   const bill = await createBill(hwSupplier, {
     projectId: PROJECT_ID,
     batchName: '海外采集批次-' + (++seq),
@@ -934,19 +933,19 @@ test('海外数据采集：链路只有两个环节，工程师确认后直达 O
   })
   const d0 = await getBillDetail(pm, bill.id)
   assert.equal(d0.overseasCollect, true, '应识别为海外数据采集身份')
-  assert.deepEqual(d0.stages.map(s => s.key), ['BIZ', 'OA'], '链路应只保留工程师确认与 OA 结算确认')
-
-  // 指派工程师 → 确认 → 直接到 OA（跳过财务、统结、财务二次、负责人、算法）
-  await assignEngineer(finance, bill.id, { engineerId: ENGINEER_ID })
-  await confirmBill(bizEngineer, bill.id, { comment: '数据已核对' })
-  const d1 = await getBillDetail(pm, bill.id)
-  assert.equal(d1.status, 'PENDING_OA', '工程师确认后应直接进入 OA 环节')
-
-  // OA 确认 → 整单完成
+  assert.deepEqual(d0.stages.map(s => s.key), ['OA'], '链路应只剩 OA 结算确认')
+  assert.equal(d0.status, 'PENDING_OA', '创建后直接进入待 OA 确认，无需工程师指派/确认')
+  assert.equal((d0.assignees || []).length, 0, '海外单不应有待指派工程师')
+  // 只通知 OA 结算专员，不应给财务发「待指派工程师」提醒
+  const notes = notifications.filter(n => Number(n.refId) === Number(bill.id))
+  assert.equal(notes.some(n => /指派/.test(String(n.title || '') + String(n.content || ''))), false)
+  assert.ok(notes.some(n => /OA/.test(String(n.title || ''))), '应生成待 OA 确认的站内提醒')
+  // 彭桂苹（OA结算专员）确认 → 整单通过
   await confirmBill({ id: OA_ID, roleType: 18, roleTypes: [18], userName: '彭桂苹' }, bill.id, { comment: 'OA 已录入' })
   const done = await getBillDetail(pm, bill.id)
   assert.equal(done.status, 'APPROVED')
-  assert.equal(done.confirms.filter(c => c.stageKey === 'BIZ' || c.stageKey === 'OA').length >= 2, true)
+  assert.equal(done.confirms.filter(c => c.stageKey === 'OA').length >= 1, true)
+  assert.equal(done.confirms.some(c => c.stageKey === 'BIZ'), false, '海外单没有工程师确认记录')
 })
 
 test('海外数据采集：不受统结/独立结算判定影响（模板优先级）', async () => {
@@ -962,7 +961,8 @@ test('海外数据采集：不受统结/独立结算判定影响（模板优先�
   })
   const d = await getBillDetail(pm, bill.id)
   assert.equal(d.settlementExempt, false, '海外采集与独立结算是两个不同身份')
-  assert.equal(d.stages.length, 2)
+  assert.equal(d.stages.length, 1)
+  assert.equal(d.stages[0].key, 'OA')
 })
 
 // ===== 数据仪表盘：海外采集与国内金额按账号身份分开统计 =====
