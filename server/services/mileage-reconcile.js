@@ -213,9 +213,10 @@ export async function mileageReconciliation(user, query = {}) {
     const key = r.region || '未选择地区'
     const g = regionMap.get(key) || {
       region: key, amount: 0, km: 0, days: 0, billGroups: 0,
-      normal: 0, abnormal: 0, missing: 0, firstDay: '', lastDay: ''
+      normal: 0, abnormal: 0, missing: 0, firstDay: '', lastDay: '', periods: new Set()
     }
     g.amount += r.amount; g.billGroups++
+    if (r.period) g.periods.add(String(r.period))
     if (r.status === 'normal') g.normal++
     else if (r.status === 'abnormal') g.abnormal++
     else if (r.status === 'missing') g.missing++
@@ -234,6 +235,8 @@ export async function mileageReconciliation(user, query = {}) {
     const ev = evaluateMileageRate(g.amount, g.km)
     return {
       ...g, amount: roundMoney(g.amount), km: Number(g.km.toFixed(2)),
+      // 该地区汇总包含的结算周期（升序，如 2026-06、2026-07...）
+      periods: [...g.periods].sort(),
       rate: ev.rate, status: ev.status
     }
   }).sort((a, b) => b.amount - a.amount)

@@ -41,6 +41,9 @@
         <el-table-column label="采集周期" width="210">
           <template #default="s">{{ dayRangeText(s.row) }}</template>
         </el-table-column>
+        <el-table-column label="结算周期" min-width="240" show-overflow-tooltip>
+          <template #default="s">{{ (s.row.periods || []).join('、') || '—' }}</template>
+        </el-table-column>
         <el-table-column label="结算金额合计" prop="amount" width="160" align="right" sortable>
           <template #default="s"><b class="money">¥{{ formatMoney(s.row.amount) }}</b></template>
         </el-table-column>
