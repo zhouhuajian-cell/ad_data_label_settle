@@ -401,14 +401,18 @@ export async function repairBillStages() {
       await saveBill(bill)
       fixed++
     }
-    // 独立结算身份回填：账号新增/取消「独立结算」角色后，历史单据一并跟上
-    const exempt = resolveSettlementExempt(bill.supplierName)
+    // 独立结算身份回填：账号新增/取消「独立结算」角色后，历史单据一并跟上；账号改名找不到时保留原快照
+    const exemptAccount = users.find(u => !u.disabled && String(u.userName || '').trim() === String(bill.supplierName || '').trim())
+    const exempt = exemptAccount ? hasRole(exemptAccount, ROLE.INDEPENDENT_SETTLE) : (bill.settlementExempt === true)
     if (bill.settlementExempt !== exempt) {
       bill.settlementExempt = exempt
       await saveBill(bill)
       fixed++
-    }    // 海外数据采集身份回填：同理，账号角色变更后历史单据一并跟上
-    const overseas = resolveOverseasCollect(bill.supplierName)
+    }
+    // 海外数据采集身份回填：账号角色变更后历史单据一并跟上。
+    // 但账号改名后按旧姓名找不到账号时，必须保留单据已有快照——否则已归海外的历史单据会被打回国内。
+    const overseasAccount = users.find(u => !u.disabled && String(u.userName || '').trim() === String(bill.supplierName || '').trim())
+    const overseas = overseasAccount ? hasRole(overseasAccount, ROLE.OVERSEAS_COLLECT) : (bill.overseasCollect === true)
     if (bill.overseasCollect !== overseas) {
       bill.overseasCollect = overseas
       await saveBill(bill)
@@ -2065,9 +2069,10 @@ export function settlementSummary(user, query = {}) {
     return Number(p === undefined || p === null ? b.totalAmount : p) || 0
   }
 
-  // 国内 / 海外采集分开统计：按「账号」归类——供应商账号当前持「海外数据采集(20)」角色的单据归海外，
-  // 其余归国内；两组各自汇总金额、供应商明细、成本中心分布，互不混入。
-  const isOverseasBill = (b) => resolveOverseasCollect(b.supplierName)
+  // 国内 / 海外采集分开统计：以单据的「海外采集身份快照」(overseasCollect) 为准
+  // （建单时按供应商账号角色写入，账号改名后单据仍留旧 supplierName，但身份快照不变）；
+  // 兼容早期没有快照的单据：再按供应商账号当前角色判断。两组各自汇总，互不混入。
+  const isOverseasBill = (b) => b.overseasCollect === true || resolveOverseasCollect(b.supplierName)
   const overseasList = list.filter(isOverseasBill)
   const domesticList = list.filter(b => !isOverseasBill(b))
 

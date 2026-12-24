@@ -1000,3 +1000,28 @@ test('数据仪表盘：海外采集与国内金额按账号身份分开统计',
   assert.equal(summary.totals.amount, 1300)
   assert.equal(Number((summary.groups.domestic.totals.amount + summary.groups.overseas.totals.amount).toFixed(2)), 1300)
 })
+
+test('数据仪表盘：海外账号改名后，历史单据仍按身份快照归海外（不掉回国内）', async () => {
+  const HW_ID = 950
+  const hwUser = users.find(u => u.id === HW_ID)
+  const oldName = hwUser.userName
+  const hwSupplier = { id: HW_ID, roleType: 3, roleTypes: [3, 20], userName: oldName }
+  const PERIOD = '2034-08'
+  const bill = await createBill(hwSupplier, {
+    projectId: PROJECT_ID, batchName: '海外改名-' + (++seq), period: PERIOD,
+    attachments: [{ storedName: 'bills/fixture.csv', originalName: 'f.csv', size: 1 }],
+    costCenters: [{ name: 'M57', ratio: 100 }],
+    items: [{ taskName: 'HW-R', quantity: 3, unitPrice: 100 }]
+  })
+  // 模拟账号改名：单据上 supplierName 还是旧姓名，账号已叫新名字
+  hwUser.userName = oldName + '_改名'
+  await repairBillStages()
+  const snap = bills.find(b => b.id === bill.id).overseasCollect
+  assert.equal(snap, true, '账号改名后不能把海外身份快照清掉')
+  const summary = settlementSummary(pm, { period: PERIOD })
+  assert.equal(summary.groups.overseas.totals.billCount, 1)
+  assert.equal(summary.groups.overseas.totals.amount, 300)
+  assert.equal(summary.groups.overseas.suppliers[0].supplierName, oldName)
+  assert.equal(summary.groups.domestic.totals.billCount, 0, '国内分组不能混入海外的 柏通/海外 单据')
+  hwUser.userName = oldName
+})
