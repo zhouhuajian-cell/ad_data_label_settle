@@ -39,7 +39,7 @@
         </el-card>
       </div>
 
-      <!-- 图表：金额分布（国内按成本中心 / 海外按项目）+ 按供应商分布 -->
+      <!-- 图表：金额分布（国内按成本中心 / 海外按地区）+ 按供应商分布 -->
       <div class="chart-row">
         <el-card shadow="never" class="chart-card">
           <template #header><span class="card-title">{{ pieTitle }}</span></template>
@@ -57,7 +57,7 @@
           <div class="table-head">
             <span class="card-title">{{ tableTitle }}</span>
             <el-radio-group v-model="tableMode" size="small">
-              <el-radio-button v-if="isProjectDimension" value="project">项目金额分布</el-radio-button>
+              <el-radio-button v-if="isProjectDimension" value="project">地区金额分布</el-radio-button>
               <el-radio-button v-else value="costCenter">成本中心金额分布</el-radio-button>
               <el-radio-button value="supplier">供应商结算明细</el-radio-button>
             </el-radio-group>
@@ -93,9 +93,9 @@
           </el-table-column>
         </el-table>
 
-        <!-- 海外：项目金额分布 -->
-        <el-table v-else-if="isProjectDimension" :data="projectRows" border size="small">
-          <el-table-column label="项目" prop="shortName" min-width="120" />
+        <!-- 海外：地区金额分布 -->
+        <el-table v-else-if="isProjectDimension" :data="regionRows" border size="small">
+          <el-table-column label="地区" prop="region" min-width="200" />
           <el-table-column label="金额" width="140" align="right" sortable prop="amount">
             <template #default="s">¥{{ formatMoney(s.row.amount) }}</template>
           </el-table-column>
@@ -147,7 +147,7 @@ const props = defineProps({
   title: { type: String, default: '' },
   subtitle: { type: String, default: '' },
   accent: { type: String, default: '#3d63dd' },
-  // costCenter：金额按成本中心分布（国内）；project：金额按项目分布（海外：上研 / 汉桐 / 莱斯博）
+  // costCenter：金额按成本中心分布（国内）；project：金额按地区分布（海外：欧洲 / 东南亚（泰国+印尼）/ 南美洲）
   dimension: { type: String, default: 'costCenter' },
   data: { type: Object, default: () => ({}) }
 })
@@ -160,55 +160,46 @@ const totals = computed(() => ({ ...EMPTY_TOTALS, ...(props.data.totals || {}) }
 const suppliers = computed(() => props.data.suppliers || [])
 const supplierCostCenters = computed(() => props.data.supplierCostCenters || [])
 const costCenters = computed(() => props.data.costCenters || [])
-const projects = computed(() => props.data.projects || [])
+const regions = computed(() => props.data.regions || [])
 const hasData = computed(() => (totals.value.billCount || 0) > 0)
 const costCenterTotal = computed(() => costCenters.value.reduce((s, x) => s + (Number(x.amount) || 0), 0))
 const isProjectDimension = computed(() => props.dimension === 'project')
 
-// 海外项目名很长（如「汉桐拉美四国数据采集」），图表/表格展示短名：上研 / 汉桐 / 莱斯博
-function shortProjectName (name) {
-  const raw = String(name || '').trim()
-  if (!raw) return '未归属项目'
-  const short = raw
-    .replace(/海外数据采集$|海外采集$|拉美四国数据采集$|四国数据采集$|数据采集$/, '')
-    .trim()
-  return short || raw
-}
-
-const projectRows = computed(() => {
-  const total = projects.value.reduce((s, p) => s + (Number(p.amount) || 0), 0)
-  return projects.value.map(p => ({
+// 海外按地区分布（映射与里程校对一致：欧洲 / 东南亚（泰国+印尼）/ 南美洲）
+const regionRows = computed(() => {
+  const total = regions.value.reduce((s, p) => s + (Number(p.amount) || 0), 0)
+  return regions.value.map(p => ({
     ...p,
-    shortName: shortProjectName(p.projectName),
+    region: p.region || '未填地区',
     amount: Number(p.amount) || 0,
     amountPercent: total > 0 ? Number(((Number(p.amount) || 0) / total * 100).toFixed(2)) : 0
   }))
 })
 
-const pieTitle = computed(() => (isProjectDimension.value ? '按项目金额分布' : '成本中心金额分布'))
-const barTitle = computed(() => (isProjectDimension.value ? '按项目分布（已结 / 未结）' : '按供应商分布'))
-const detailTitle = computed(() => (isProjectDimension.value ? '项目金额分布明细' : '成本中心金额分布明细'))
-const metricLabel = computed(() => (isProjectDimension.value ? '项目' : '成本中心'))
-const metricCount = computed(() => (isProjectDimension.value ? projects.value.length : totals.value.costCenterCount))
+const pieTitle = computed(() => (isProjectDimension.value ? '按地区金额分布' : '成本中心金额分布'))
+const barTitle = computed(() => (isProjectDimension.value ? '按地区分布（已结 / 未结）' : '按供应商分布'))
+const detailTitle = computed(() => (isProjectDimension.value ? '地区金额分布明细' : '成本中心金额分布明细'))
+const metricLabel = computed(() => (isProjectDimension.value ? '地区' : '成本中心'))
+const metricCount = computed(() => (isProjectDimension.value ? regions.value.length : totals.value.costCenterCount))
 const metricAmount = computed(() => {
-  if (isProjectDimension.value) return projects.value.reduce((s, p) => s + (Number(p.amount) || 0), 0)
+  if (isProjectDimension.value) return regions.value.reduce((s, p) => s + (Number(p.amount) || 0), 0)
   return costCenterTotal.value
 })
 
-// 明细表一次只展示一张：海外默认项目分布 / 国内默认成本中心分布，可切到供应商明细
+// 明细表一次只展示一张：海外默认地区分布 / 国内默认成本中心分布，可切到供应商明细
 const tableMode = ref(isProjectDimension.value ? 'project' : 'costCenter')
 watch(() => props.dimension, () => { tableMode.value = isProjectDimension.value ? 'project' : 'costCenter' })
 const tableTitle = computed(() => {
   if (tableMode.value === 'supplier') return '供应商结算明细'
-  return isProjectDimension.value ? '项目金额分布明细' : '成本中心金额分布明细'
+  return isProjectDimension.value ? '地区金额分布明细' : '成本中心金额分布明细'
 })
 const tableEmpty = computed(() => (
   tableMode.value === 'supplier' ? !suppliers.value.length
-    : (isProjectDimension.value ? !projectRows.value.length : !costCenters.value.length)
+    : (isProjectDimension.value ? !regionRows.value.length : !costCenters.value.length)
 ))
 const tableEmptyText = computed(() => (
   tableMode.value === 'supplier' ? '暂无结算数据'
-    : (isProjectDimension.value ? '暂无项目数据' : '暂无成本中心数据')
+    : (isProjectDimension.value ? '暂无地区数据' : '暂无成本中心数据')
 ))
 
 const pieRef = ref(null)
@@ -220,7 +211,7 @@ function renderPie () {
   if (!pieRef.value) return
   if (!pieChart) pieChart = echarts.init(pieRef.value)
   const data = isProjectDimension.value
-    ? projectRows.value.filter(x => x.amount > 0).map(x => ({ name: x.shortName, fullName: x.projectName, value: x.amount }))
+    ? regionRows.value.filter(x => x.amount > 0).map(x => ({ name: x.region, fullName: x.region, value: x.amount }))
     : costCenters.value.filter(x => x.amount > 0).map(x => ({ name: x.name, fullName: x.name, value: x.amount }))
   pieChart.setOption({
     tooltip: { trigger: 'item', formatter: (p) => `${(p.data && p.data.fullName) || p.name}<br/>¥${formatMoney(p.value)}（${p.percent}%）` },
@@ -240,9 +231,9 @@ function renderPie () {
 function renderBar () {
   if (!barRef.value) return
   if (!barChart) barChart = echarts.init(barRef.value)
-  // 海外分组：柱状图也按项目分（上研 / 汉桐 / 莱斯博），堆叠展示已结 / 未结
+  // 海外分组：柱状图按地区分（欧洲 / 东南亚（泰国+印尼）/ 南美洲），堆叠展示已结 / 未结
   if (isProjectDimension.value) {
-    const rows = [...projectRows.value].sort((a, b) => (b.amount || 0) - (a.amount || 0))
+    const rows = [...regionRows.value].sort((a, b) => (b.amount || 0) - (a.amount || 0))
     const settledP = rows.map(r => Number(r.settledAmount) || 0)
     const unsettledP = rows.map((r, i) => Math.max(0, (Number(r.amount) || 0) - settledP[i]))
     barChart.setOption({
@@ -253,7 +244,7 @@ function renderBar () {
           const i = ps[0]?.dataIndex
           const r = rows[i]
           if (!r) return ''
-          return `${r.projectName}<br/>` +
+          return `${r.region}<br/>` +
             `已结 ¥${formatMoney(settledP[i])} · 未结 ¥${formatMoney(unsettledP[i])}<br/>` +
             `合计：¥${formatMoney(r.amount)}（${r.billCount} 单）`
         }
@@ -262,7 +253,7 @@ function renderBar () {
       grid: { left: 60, right: 20, top: 20, bottom: 50 },
       xAxis: {
         type: 'category',
-        data: rows.map(r => r.shortName),
+        data: rows.map(r => r.region),
         axisLabel: { fontSize: 11, interval: 0 }
       },
       yAxis: { type: 'value', axisLabel: { formatter: (v) => (v >= 10000 ? (v / 10000) + '万' : v) } },
@@ -286,7 +277,7 @@ function renderBar () {
         const i = ps[0]?.dataIndex
         const r = rows[i]
         if (!r) return ''
-        // 按成本中心列出明细（海外按项目统计，不展示无意义的海外成本中心逐项）
+        // 按成本中心列出明细（海外按地区统计，不展示无意义的海外成本中心逐项）
         const mine = isProjectDimension.value ? [] : ccRows.filter(x => x.supplierName === r.supplierName)
         const lines = mine.map(x => {
           const un = Math.max(0, (Number(x.amount) || 0) - (Number(x.settledAmount) || 0))

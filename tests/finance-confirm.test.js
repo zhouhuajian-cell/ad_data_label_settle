@@ -1051,6 +1051,11 @@ test('数据仪表盘：海外分组按项目给出金额分布（上研 / 汉�
   assert.equal(rows.reduce((a, p) => a + p.amount, 0), 1000)
   // 国内分组不受影响
   assert.equal(summary.groups.domestic.projects.some(p => p.projectId === 911), false)
+  // 仪表盘按地区分布（映射同里程校对：欧洲 / 东南亚（泰国+印尼）/ 南美洲）
+  const regs = summary.groups.overseas.regions
+  assert.deepEqual(regs.map(r => r.region), ['欧洲地区', '东南亚（泰国+印尼）', '南美洲地区'])
+  assert.deepEqual(regs.map(r => r.amount), [500, 300, 200])
+  assert.equal(regs.reduce((a, r) => a + r.amount, 0), 1000)
 })
 
 test('单号生成：删除单据后再建单，单号不重复、不会覆盖旧单', async () => {

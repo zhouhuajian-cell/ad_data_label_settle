@@ -6,6 +6,10 @@ import { bills } from '../repositories/data.js'
 import { ROLE, isOverseasCollect } from '../lib/bill-flow.js'
 import { hasRole } from '../lib/roles.js'
 import { roundMoney } from '../lib/money.js'
+import { regionOfProject, mileageRegionOf } from '../lib/regions.js'
+
+// 保留从本服务导入这两个映射函数的兼容（测试/其他调用方）
+export { regionOfProject, mileageRegionOf } from '../lib/regions.js'
 
 export const MILEAGE_RATE_LIMIT = 30 // 元/km，超过即异常
 export const MILEAGE_API_DEFAULT = 'http://10.2.248.6:8901'
@@ -17,35 +21,6 @@ export const REGION_MILEAGE_OVERRIDES = { '东南亚（泰国+印尼）': 19448 
 export function manualRegionMileage(region, period) {
   if (period) return null
   return REGION_MILEAGE_OVERRIDES[String(region || '')] ?? null
-}
-
-// 项目 → 里程平台区域。按项目名关键字匹配（业务口径）：
-//   上研海外数据采集 → 东南亚（泰国）；汉桐拉美四国数据采集 → 南美洲地区；莱斯博海外数据采集 → 欧洲地区
-// 以后如果项目名直接带国家/区域（泰国/印尼/欧洲/独联体/南美），也会自动识别。
-const REGION_RULES = [
-  [/上研|泰国/, '东南亚（泰国）'],
-  [/印尼/, '东南亚（印尼）'],
-  [/欧洲|莱斯博|MAXI/i, '欧洲地区'],
-  [/独联体/, '独联体地区'],
-  [/南美|拉美|汉桐/, '南美洲地区']
-]
-
-export function regionOfProject(projectName) {
-  const name = String(projectName || '')
-  for (const [re, region] of REGION_RULES) if (re.test(name)) return region
-  return ''
-}
-
-// 单据上选择的「地区」→ 里程平台实际提供的区域口径：
-// 里程平台目前南美洲只有一个汇总「南美洲地区」，巴西/智利/厄瓜多尔、墨西哥都取这个汇总数据；
-// 泰国、印尼按业务要求合并统计——两边都取「东南亚（泰国）+ 东南亚（印尼）」的 2M 里程合计；
-// 其余地区（越南/独联体/欧洲/澳新/中国/中东）原样传里程平台，平台没数据时判「无里程数据」。
-export function mileageRegionOf(region) {
-  const r = String(region || '').trim()
-  if (!r) return ''
-  if (r.startsWith('南美洲地区')) return '南美洲地区'
-  if (r === '东南亚（泰国）' || r === '东南亚（印尼）') return '东南亚（泰国+印尼）'
-  return r
 }
 
 // 单价校对：公里数必须 > 0；rate > 30 异常；否则正常（包含 <20）

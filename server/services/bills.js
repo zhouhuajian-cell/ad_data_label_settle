@@ -42,6 +42,7 @@ import {
 import { hasRole, hasAnyRole } from '../lib/roles.js'
 import { ACCEPTANCE_MAX_ROWS } from './excel.js'
 import { compileFormula, validateFormula, DEFAULT_FORMULA, FORMULA_VARS } from '../lib/formula.js'
+import { regionOfProject, mileageRegionOf } from '../lib/regions.js'
 
 // 结算金额较供应商提交金额的增幅上限（超过则报警且不可提交）
 export const MAX_INCREASE_RATE = 0.035
@@ -1918,6 +1919,7 @@ function summarizeBillList(list, payableOf) {
   const costMap = {}
   const periodMap = {}
   const projectMap = {}
+  const regionMap = {}
 
   for (const b of list) {
     const payable = payableOf(b)
@@ -2004,6 +2006,17 @@ function summarizeBillList(list, payableOf) {
     proj.amount += payable
     if (isSettled(b)) proj.settledAmount += payable
     proj.suppliers.add(sKey)
+
+    // 地区维度：与里程校对同一套映射（优先用上传时选的地区，老单据按项目名兜底；泰国+印尼合并）
+    const rawRegion = String(b.region || '').trim() || regionOfProject(b.projectName)
+    const regionName = mileageRegionOf(rawRegion) || '未填地区'
+    const reg = regionMap[regionName] || (regionMap[regionName] = {
+      region: regionName, billCount: 0, amount: 0, settledAmount: 0, suppliers: new Set()
+    })
+    reg.billCount++
+    reg.amount += payable
+    if (isSettled(b)) reg.settledAmount += payable
+    reg.suppliers.add(sKey)
   }
 
   const costCenters = Object.values(costMap)
@@ -2064,6 +2077,13 @@ function summarizeBillList(list, payableOf) {
         projectId: p.projectId, projectName: p.projectName, billCount: p.billCount,
         supplierCount: p.suppliers.size,
         amount: roundMoney(p.amount), settledAmount: roundMoney(p.settledAmount)
+      }))
+      .sort((a, b) => b.amount - a.amount),
+    // 地区金额分布（海外仪表盘按地区看：欧洲 / 东南亚（泰国+印尼）/ 南美洲）
+    regions: Object.values(regionMap)
+      .map(r => ({
+        region: r.region, billCount: r.billCount, supplierCount: r.suppliers.size,
+        amount: roundMoney(r.amount), settledAmount: roundMoney(r.settledAmount)
       }))
       .sort((a, b) => b.amount - a.amount)
   }

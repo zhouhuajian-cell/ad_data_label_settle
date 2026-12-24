@@ -35,7 +35,7 @@
         </template>
         <SettlementGroupPanel
           title="海外数据采集"
-          subtitle="持「海外数据采集(20)」身份的供应商账号 · 按项目统计"
+          subtitle="持「海外数据采集(20)」身份的供应商账号 · 按地区统计"
           accent="#0e9f6e"
           dimension="project"
           :data="groups.overseas || {}"
