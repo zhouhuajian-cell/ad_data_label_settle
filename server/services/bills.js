@@ -1980,10 +1980,11 @@ function summarizeBillList(list, payableOf) {
 
     // 项目维度
     const prKey = b.projectId || 0
-    const proj = projectMap[prKey] || (projectMap[prKey] = { projectId: b.projectId || null, projectName: b.projectName || '未归属项目', billCount: 0, amount: 0, settledAmount: 0 })
+    const proj = projectMap[prKey] || (projectMap[prKey] = { projectId: b.projectId || null, projectName: b.projectName || '未归属项目', billCount: 0, amount: 0, settledAmount: 0, suppliers: new Set() })
     proj.billCount++
     proj.amount += payable
     if (isSettled(b)) proj.settledAmount += payable
+    proj.suppliers.add(sKey)
   }
 
   const costCenters = Object.values(costMap)
@@ -2038,7 +2039,14 @@ function summarizeBillList(list, payableOf) {
       .sort((a, b) => b.amount - a.amount),
     costCenters,
     periods: Object.values(periodMap).sort((a, b) => String(a.period).localeCompare(String(b.period))),
-    projects: Object.values(projectMap).map(p => ({ ...p, amount: roundMoney(p.amount), settledAmount: roundMoney(p.settledAmount) })).sort((a, b) => b.amount - a.amount)
+    // 项目金额分布（海外数据仪表盘按项目看：上研 / 汉桐 / 莱斯博）：金额同报表口径，另给供应商家数
+    projects: Object.values(projectMap)
+      .map(p => ({
+        projectId: p.projectId, projectName: p.projectName, billCount: p.billCount,
+        supplierCount: p.suppliers.size,
+        amount: roundMoney(p.amount), settledAmount: roundMoney(p.settledAmount)
+      }))
+      .sort((a, b) => b.amount - a.amount)
   }
 }
 

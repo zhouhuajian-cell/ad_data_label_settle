@@ -1025,3 +1025,30 @@ test('数据仪表盘：海外账号改名后，历史单据仍按身份快照�
   assert.equal(summary.groups.domestic.totals.billCount, 0, '国内分组不能混入海外的 柏通/海外 单据')
   hwUser.userName = oldName
 })
+
+test('数据仪表盘：海外分组按项目给出金额分布（上研 / 汉桐 / 莱斯博）', async () => {
+  const HW_ID = 950
+  const hwUser = users.find(u => u.id === HW_ID)
+  const hwSupplier = { id: HW_ID, roleType: 3, roleTypes: [3, 20], userName: hwUser.userName }
+  const defs = [[911, '上研海外数据采集', 300], [912, '汉桐拉美四国数据采集', 200], [913, '莱斯博海外数据采集', 500]]
+  for (const [id, name] of defs) {
+    if (!projects.some(p => p.id === id)) projects.push({ id, name, clientName: '测试客户', status: 'active' })
+  }
+  const PERIOD = '2034-09'
+  for (const [pid, , qty] of defs) {
+    await createBill(hwSupplier, {
+      projectId: pid, batchName: '海外项目-' + (++seq), period: PERIOD,
+      attachments: [{ storedName: 'bills/fixture.csv', originalName: 'f.csv', size: 1 }],
+      costCenters: [{ name: 'overseas数据采集项目', ratio: 100 }],
+      items: [{ taskName: '海外采集', quantity: qty, unitPrice: 1 }]
+    })
+  }
+  const summary = settlementSummary(pm, { period: PERIOD })
+  const rows = summary.groups.overseas.projects
+  assert.deepEqual(rows.map(p => p.projectName), ['莱斯博海外数据采集', '上研海外数据采集', '汉桐拉美四国数据采集'])
+  assert.deepEqual(rows.map(p => p.amount), [500, 300, 200])
+  assert.equal(rows.every(p => p.supplierCount === 1), true)
+  assert.equal(rows.reduce((a, p) => a + p.amount, 0), 1000)
+  // 国内分组不受影响
+  assert.equal(summary.groups.domestic.projects.some(p => p.projectId === 911), false)
+})

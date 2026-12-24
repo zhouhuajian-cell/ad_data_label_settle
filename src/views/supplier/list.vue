@@ -21,6 +21,7 @@
       :title="g.title"
       :subtitle="g.subtitle"
       :accent="g.accent"
+      :dimension="g.dimension"
       :data="g.data"
     />
   </div>
@@ -44,6 +45,7 @@ const groupList = computed(() => [
     title: '国内结算',
     subtitle: '标准供应商 / 独立结算（非海外采集账号）',
     accent: '#3d63dd',
+    dimension: 'costCenter',
     data: groups.value.domestic || {}
   },
   {
@@ -51,6 +53,7 @@ const groupList = computed(() => [
     title: '海外数据采集',
     subtitle: '持「海外数据采集(20)」身份的供应商账号 · 独立统计',
     accent: '#0e9f6e',
+    dimension: 'project',
     data: groups.value.overseas || {}
   }
 ])

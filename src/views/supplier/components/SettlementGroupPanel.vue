@@ -33,20 +33,20 @@
           <div class="stat-sub">在途 {{ totals.pendingCount }} 单 · 驳回 {{ totals.rejectedCount }} 单</div>
         </el-card>
         <el-card shadow="never" class="stat-card">
-          <div class="stat-label">成本中心</div>
-          <div class="stat-num">{{ totals.costCenterCount }} <span class="unit">个</span></div>
-          <div class="stat-sub">金额合计 ¥{{ formatMoney(costCenterTotal) }}</div>
+          <div class="stat-label">{{ metricLabel }}</div>
+          <div class="stat-num">{{ metricCount }} <span class="unit">个</span></div>
+          <div class="stat-sub">金额合计 ¥{{ formatMoney(metricAmount) }}</div>
         </el-card>
       </div>
 
-      <!-- 图表：成本中心金额分布 + 按供应商分布 -->
+      <!-- 图表：金额分布（国内按成本中心 / 海外按项目）+ 按供应商分布 -->
       <div class="chart-row">
         <el-card shadow="never" class="chart-card">
-          <template #header><span class="card-title">成本中心金额分布</span></template>
+          <template #header><span class="card-title">{{ pieTitle }}</span></template>
           <div ref="pieRef" class="chart-box"></div>
         </el-card>
         <el-card shadow="never" class="chart-card">
-          <template #header><span class="card-title">按供应商分布</span></template>
+          <template #header><span class="card-title">{{ barTitle }}</span></template>
           <div ref="barRef" class="chart-box"></div>
         </el-card>
       </div>
@@ -84,10 +84,26 @@
         <el-empty v-if="!suppliers.length" :image-size="70" description="暂无结算数据" />
       </el-card>
 
-      <!-- 成本中心明细 -->
+      <!-- 明细：国内按成本中心 / 海外按项目 -->
       <el-card shadow="never" class="table-card">
-        <template #header><span class="card-title">成本中心金额分布明细</span></template>
-        <el-table :data="costCenters" border size="small">
+        <template #header><span class="card-title">{{ detailTitle }}</span></template>
+        <el-table v-if="isProjectDimension" :data="projectRows" border size="small">
+          <el-table-column label="项目" prop="shortName" min-width="120" />
+          <el-table-column label="金额" width="140" align="right" sortable prop="amount">
+            <template #default="s">¥{{ formatMoney(s.row.amount) }}</template>
+          </el-table-column>
+          <el-table-column label="金额占比" width="110" align="right">
+            <template #default="s">{{ s.row.amountPercent }}%</template>
+          </el-table-column>
+          <el-table-column label="涉及单据" prop="billCount" width="100" align="right" />
+          <el-table-column label="涉及供应商" prop="supplierCount" width="110" align="right" />
+          <el-table-column label="金额分布" min-width="180">
+            <template #default="s">
+              <el-progress :percentage="s.row.amountPercent" :stroke-width="10" />
+            </template>
+          </el-table-column>
+        </el-table>
+        <el-table v-else :data="costCenters" border size="small">
           <el-table-column label="成本中心" prop="name" min-width="120" />
           <el-table-column label="金额" width="130" align="right" sortable prop="amount">
             <template #default="s">¥{{ formatMoney(s.row.amount) }}</template>
@@ -106,7 +122,8 @@
             </template>
           </el-table-column>
         </el-table>
-        <el-empty v-if="!costCenters.length" :image-size="70" description="暂无成本中心数据" />
+        <el-empty v-if="isProjectDimension ? !projectRows.length : !costCenters.length" :image-size="70"
+          :description="isProjectDimension ? '暂无项目数据' : '暂无成本中心数据'" />
       </el-card>
     </template>
   </div>
@@ -121,6 +138,8 @@ const props = defineProps({
   title: { type: String, default: '' },
   subtitle: { type: String, default: '' },
   accent: { type: String, default: '#3d63dd' },
+  // costCenter：金额按成本中心分布（国内）；project：金额按项目分布（海外：上研 / 汉桐 / 莱斯博）
+  dimension: { type: String, default: 'costCenter' },
   data: { type: Object, default: () => ({}) }
 })
 
@@ -132,8 +151,40 @@ const totals = computed(() => ({ ...EMPTY_TOTALS, ...(props.data.totals || {}) }
 const suppliers = computed(() => props.data.suppliers || [])
 const supplierCostCenters = computed(() => props.data.supplierCostCenters || [])
 const costCenters = computed(() => props.data.costCenters || [])
+const projects = computed(() => props.data.projects || [])
 const hasData = computed(() => (totals.value.billCount || 0) > 0)
 const costCenterTotal = computed(() => costCenters.value.reduce((s, x) => s + (Number(x.amount) || 0), 0))
+const isProjectDimension = computed(() => props.dimension === 'project')
+
+// 海外项目名很长（如「汉桐拉美四国数据采集」），图表/表格展示短名：上研 / 汉桐 / 莱斯博
+function shortProjectName (name) {
+  const raw = String(name || '').trim()
+  if (!raw) return '未归属项目'
+  const short = raw
+    .replace(/海外数据采集$|海外采集$|拉美四国数据采集$|四国数据采集$|数据采集$/, '')
+    .trim()
+  return short || raw
+}
+
+const projectRows = computed(() => {
+  const total = projects.value.reduce((s, p) => s + (Number(p.amount) || 0), 0)
+  return projects.value.map(p => ({
+    ...p,
+    shortName: shortProjectName(p.projectName),
+    amount: Number(p.amount) || 0,
+    amountPercent: total > 0 ? Number(((Number(p.amount) || 0) / total * 100).toFixed(2)) : 0
+  }))
+})
+
+const pieTitle = computed(() => (isProjectDimension.value ? '按项目金额分布' : '成本中心金额分布'))
+const barTitle = computed(() => (isProjectDimension.value ? '按供应商（账号）分布' : '按供应商分布'))
+const detailTitle = computed(() => (isProjectDimension.value ? '项目金额分布明细' : '成本中心金额分布明细'))
+const metricLabel = computed(() => (isProjectDimension.value ? '项目' : '成本中心'))
+const metricCount = computed(() => (isProjectDimension.value ? projects.value.length : totals.value.costCenterCount))
+const metricAmount = computed(() => {
+  if (isProjectDimension.value) return projects.value.reduce((s, p) => s + (Number(p.amount) || 0), 0)
+  return costCenterTotal.value
+})
 
 const pieRef = ref(null)
 const barRef = ref(null)
@@ -143,9 +194,11 @@ let barChart = null
 function renderPie () {
   if (!pieRef.value) return
   if (!pieChart) pieChart = echarts.init(pieRef.value)
-  const data = costCenters.value.filter(x => x.amount > 0).map(x => ({ name: x.name, value: x.amount }))
+  const data = isProjectDimension.value
+    ? projectRows.value.filter(x => x.amount > 0).map(x => ({ name: x.shortName, fullName: x.projectName, value: x.amount }))
+    : costCenters.value.filter(x => x.amount > 0).map(x => ({ name: x.name, fullName: x.name, value: x.amount }))
   pieChart.setOption({
-    tooltip: { trigger: 'item', formatter: (p) => `${p.name}<br/>¥${formatMoney(p.value)}（${p.percent}%）` },
+    tooltip: { trigger: 'item', formatter: (p) => `${(p.data && p.data.fullName) || p.name}<br/>¥${formatMoney(p.value)}（${p.percent}%）` },
     legend: { bottom: 0, type: 'scroll' },
     series: [{
       type: 'pie',
@@ -175,8 +228,8 @@ function renderBar () {
         const i = ps[0]?.dataIndex
         const r = rows[i]
         if (!r) return ''
-        // 按成本中心列出明细
-        const mine = ccRows.filter(x => x.supplierName === r.supplierName)
+        // 按成本中心列出明细（海外按项目统计，不展示无意义的海外成本中心逐项）
+        const mine = isProjectDimension.value ? [] : ccRows.filter(x => x.supplierName === r.supplierName)
         const lines = mine.map(x => {
           const un = Math.max(0, (Number(x.amount) || 0) - (Number(x.settledAmount) || 0))
           return `&nbsp;&nbsp;${x.costCenter}：¥${formatMoney(x.amount)}（已结 ¥${formatMoney(x.settledAmount)} · 未结 ¥${formatMoney(un)}）`
