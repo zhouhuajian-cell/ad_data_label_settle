@@ -35,10 +35,13 @@
     <div v-if="regionRows.length" class="region-block">
       <div class="sub-title">
         按地区汇总（总成本 / 总里程）
-        <span class="sub-tip">总成本/里程 = 地区结算金额合计 ÷ 2M里程合计（加权）；全部周期时里程取该地区全量（含未上传结算单的月份），选具体周期时取当月</span>
+        <span class="sub-tip">总成本/里程 = 地区结算金额合计 ÷ 2M里程合计（加权）；采集周期为该地区 2M 里程实际有数据的起止日期；全部周期时里程取该地区全量（含未上传结算单的月份），选具体周期时取当月</span>
       </div>
       <el-table :data="regionRows" border size="small">
-        <el-table-column label="数据地区" prop="region" min-width="220" />
+        <el-table-column label="数据地区" prop="region" min-width="200" />
+        <el-table-column label="采集周期" width="210">
+          <template #default="s">{{ dayRangeText(s.row) }}</template>
+        </el-table-column>
         <el-table-column label="结算金额合计" prop="amount" width="160" align="right" sortable>
           <template #default="s"><b class="money">¥{{ formatMoney(s.row.amount) }}</b></template>
         </el-table-column>
@@ -125,6 +128,16 @@ function statusMeta (s) { return STATUS[s] || { label: s || '—', type: 'info' 
 function kmText (v) {
   const n = Number(v) || 0
   return n.toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
+}
+// 采集周期：里程平台 first_day/last_day（YYYYMMDD）→ YYYY-MM-DD
+function formatDay (s) {
+  const t = String(s || '')
+  return /^\d{8}$/.test(t) ? `${t.slice(0, 4)}-${t.slice(4, 6)}-${t.slice(6, 8)}` : ''
+}
+function dayRangeText (row) {
+  const a = formatDay(row?.firstDay); const b = formatDay(row?.lastDay)
+  if (!a && !b) return '—'
+  return a === b ? a : `${a} ~ ${b}`
 }
 function formatTime (iso) {
   const d = new Date(iso)

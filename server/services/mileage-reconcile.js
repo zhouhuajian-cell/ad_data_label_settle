@@ -90,11 +90,15 @@ async function fetchRawMileage(region, period) {
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const data = await res.json()
     if (data && data.ok === false) throw new Error(String(data.error || data.message || 'mileage api error'))
+    const reg = Array.isArray(data?.regions) ? data.regions.find(x => x.region === region) : null
     const value = {
       // 按 2M 里程校对：2M 覆盖里程 = GPS 覆盖 ∩ 2M 录制（不用 2M∩8M 的有效里程口径）
       km: mileageKmOf(data),
       days: Number(data?.days || 0),
-      gpsKm: Number((Number(data?.gps_stable_m || 0) / 1000).toFixed(2))
+      gpsKm: Number((Number(data?.gps_stable_m || 0) / 1000).toFixed(2)),
+      // 里程平台该区域（或当月）有数据的起止日期 YYYYMMDD
+      firstDay: String(reg?.first_day || ''),
+      lastDay: String(reg?.last_day || '')
     }
     mileageCache.set(key, { at: Date.now(), value })
     return value
@@ -111,13 +115,15 @@ async function fetchMonthlyMileage(region, period) {
   const key = `combined|${region}|${period || 'ALL'}`
   const hit = mileageCache.get(key)
   if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.value
-  let km = 0; let days = 0; let gpsKm = 0
+  let km = 0; let days = 0; let gpsKm = 0; let firstDay = ''; let lastDay = ''
   for (const part of parts) {
     const v = await fetchRawMileage(part, period)
     if (!v) return null
     km += v.km; days += v.days; gpsKm += v.gpsKm
+    if (v.firstDay && (!firstDay || v.firstDay < firstDay)) firstDay = v.firstDay
+    if (v.lastDay && v.lastDay > lastDay) lastDay = v.lastDay
   }
-  const value = { km: Number(km.toFixed(2)), days, gpsKm: Number(gpsKm.toFixed(2)) }
+  const value = { km: Number(km.toFixed(2)), days, gpsKm: Number(gpsKm.toFixed(2)), firstDay, lastDay }
   mileageCache.set(key, { at: Date.now(), value })
   return value
 }
@@ -226,6 +232,8 @@ export async function mileageReconciliation(user, query = {}) {
     const ev = evaluateMileageRate(g.amount, km)
     return {
       ...g, amount: roundMoney(g.amount), km: Number(km.toFixed(2)), days: Number(mm?.days || 0),
+      // 采集周期：里程平台该地区（全部周期=全量；选了月份=当月）2M 里程实际有数据的起止日期
+      firstDay: mm?.firstDay || '', lastDay: mm?.lastDay || '',
       rate: ev.rate, status: ev.status
     }
   }).sort((a, b) => b.amount - a.amount)
