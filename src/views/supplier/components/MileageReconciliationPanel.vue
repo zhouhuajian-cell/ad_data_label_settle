@@ -4,7 +4,7 @@
       <div class="mileage-head">
         <div>
           <span class="card-title">里程结算校对（按月）</span>
-          <span class="mileage-rule">结算金额 ÷ 当月有效里程 → 元/km；≤30 正常（低于20也正常），>30 异常</span>
+          <span class="mileage-rule">结算金额 ÷ 当月 2M 里程（GPS 覆盖 ∩ 2M 录制）→ 元/km；≤30 正常（低于20也正常），>30 异常</span>
         </div>
         <div class="mileage-chips">
           <el-tag type="success" effect="light">正常 {{ summary.normal || 0 }}</el-tag>
@@ -16,7 +16,7 @@
     </template>
 
     <div class="mileage-note">
-      口径：海外里程分析平台的「有效里程」= GPS 覆盖 ∩ 2M 录制 ∩ 8M 录制（当月合计）；按结算周期（自然月）对照。
+      口径：海外里程分析平台的「2M 里程」= GPS 覆盖 ∩ 2M 录制（当月合计，covered_2m_m）；按结算周期（自然月）对照。
       数据来源：<a :href="data.source" target="_blank" rel="noopener">{{ data.source }}</a>
       <span v-if="data.generatedAt"> · 校对时间 {{ formatTime(data.generatedAt) }}</span>
     </div>
@@ -31,7 +31,7 @@
       <el-table-column label="结算金额" prop="amount" width="140" align="right" sortable>
         <template #default="s"><b class="money">¥{{ formatMoney(s.row.amount) }}</b></template>
       </el-table-column>
-      <el-table-column label="当月有效里程" prop="km" width="130" align="right" sortable>
+      <el-table-column label="当月2M里程" prop="km" width="130" align="right" sortable>
         <template #default="s">{{ kmText(s.row.km) }} <span class="unit">km</span></template>
       </el-table-column>
       <el-table-column label="采集天数" prop="days" width="90" align="right" />

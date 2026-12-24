@@ -1,7 +1,7 @@
 // 海外结算 × 里程月度校对：单价规则与项目→地区映射
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { evaluateMileageRate, regionOfProject, mileageRegionOf, MILEAGE_RATE_LIMIT } from '../server/services/mileage-reconcile.js'
+import { evaluateMileageRate, regionOfProject, mileageRegionOf, mileageKmOf, MILEAGE_RATE_LIMIT } from '../server/services/mileage-reconcile.js'
 
 test('里程校对：单价 = 金额 ÷ 有效里程；≤30 正常（低于20也正常），>30 异常', () => {
   assert.equal(MILEAGE_RATE_LIMIT, 30)
@@ -35,4 +35,13 @@ test('里程校对：上传地区对接里程平台区域（南美洲细分→�
   assert.equal(mileageRegionOf('中东地区'), '中东地区')
   assert.equal(mileageRegionOf('中国'), '中国')
   assert.equal(mileageRegionOf(''), '')
+})
+
+test('里程校对：取 2M 覆盖里程（GPS覆盖∩2M录制），不用有效里程', () => {
+  // 里程平台：covered_2m_m=2M覆盖里程（米）；effective_m=GPS∩2M∩8M（有效里程）
+  const apiRow = { covered_2m_m: 15500000, effective_m: 1000000, gps_stable_m: 15800000, days: 31 }
+  assert.equal(mileageKmOf(apiRow), 15500)
+  // 没有 2M 字段时按 0 处理（无里程数据），不能回退去用 effective_m 冒充
+  assert.equal(mileageKmOf({ effective_m: 9000000 }), 0)
+  assert.equal(mileageKmOf(null), 0)
 })

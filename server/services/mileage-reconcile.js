@@ -1,6 +1,6 @@
 // 海外结算 × 里程月度校对
-// 规则：单价（元/km）= 结算金额 ÷ 当月有效里程；>30 元/km 判异常，≤30 都算正常（低于 20 也正常）。
-// 里程口径：海外里程分析平台的「有效里程」= GPS 覆盖 ∩ 2M ∩ 8M（effective_m，米）。
+// 规则：单价（元/km）= 结算金额 ÷ 当月 2M 里程；>30 元/km 判异常，≤30 都算正常（低于 20 也正常）。
+// 里程口径：海外里程分析平台的「2M 覆盖里程」= GPS 覆盖 ∩ 2M 录制（covered_2m_m，米）。
 import { ApiError } from '../lib/http.js'
 import { bills } from '../repositories/data.js'
 import { ROLE, isOverseasCollect } from '../lib/bill-flow.js'
@@ -39,6 +39,11 @@ export function mileageRegionOf(region) {
 }
 
 // 单价校对：公里数必须 > 0；rate > 30 异常；否则正常（包含 <20）
+// 里程平台返回的 2M 覆盖里程（GPS 覆盖 ∩ 2M 录制，米）→ km
+export function mileageKmOf(data) {
+  return Number((Number(data?.covered_2m_m || 0) / 1000).toFixed(2))
+}
+
 export function evaluateMileageRate(amount, km) {
   const a = Number(amount) || 0
   const k = Number(km) || 0
@@ -74,7 +79,8 @@ async function fetchMonthlyMileage(region, period) {
     const data = await res.json()
     if (data && data.ok === false) throw new Error(String(data.error || data.message || 'mileage api error'))
     const value = {
-      km: Number((Number(data?.effective_m || 0) / 1000).toFixed(2)),
+      // 按 2M 里程校对：2M 覆盖里程 = GPS 覆盖 ∩ 2M 录制（不用 2M∩8M 的有效里程口径）
+      km: mileageKmOf(data),
       days: Number(data?.days || 0),
       gpsKm: Number((Number(data?.gps_stable_m || 0) / 1000).toFixed(2))
     }
@@ -154,7 +160,7 @@ export async function mileageReconciliation(user, query = {}) {
   return {
     rows,
     threshold: MILEAGE_RATE_LIMIT,
-    rule: '单价（元/km）= 结算金额 ÷ 当月有效里程；≤30 正常（低于20也正常），>30 异常',
+    rule: '单价（元/km）= 结算金额 ÷ 当月 2M 里程（GPS覆盖∩2M录制）；≤30 正常（低于20也正常），>30 异常',
     // 正常/异常/无里程/未映射/周期缺失/接口异常
     summary: {
       total: rows.length, normal: count('normal'), abnormal: count('abnormal'),
