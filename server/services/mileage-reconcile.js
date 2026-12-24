@@ -198,42 +198,42 @@ export async function mileageReconciliation(user, query = {}) {
     rows.push({
       projectId: g.projectId, projectName: g.projectName, supplierName: g.supplierName,
       period: g.period, region: g.region, mileageRegion: g.mileageRegion, amount: roundMoney(g.amount),
-      km, days, rate, status, error: err, billCount: g.billCount, billNos: g.billNos
+      km, days, rate, status, error: err, billCount: g.billCount, billNos: g.billNos,
+      firstDay: mm?.firstDay || '', lastDay: mm?.lastDay || ''
     })
   }
   rows.sort((a, b) => String(b.period).localeCompare(String(a.period)) || a.projectName.localeCompare(b.projectName))
 
   // 按地区汇总：总成本 / 总里程（金额合计 ÷ 2M里程合计，加权口径，不是各月单价的简单平均）
-  // 口径：全部周期时，2M 里程取里程平台该地区的全量里程（包含还没上传结算单的月份，如欧洲 9 月）；
-  //       选了具体结算周期时，取该月该地区的 2M 里程。
-  const regionMileage = new Map()
-  for (const r of rows) {
-    if (!r.region || !r.mileageRegion) continue
-    if (regionMileage.has(r.region)) continue
-    try { regionMileage.set(r.region, await fetchMonthlyMileage(r.mileageRegion, period || '')) }
-    catch { regionMileage.set(r.region, null) }
-  }
+  // 口径：只统计「有结算单的结算月」的里程，不用该地区未结算月份的全量里程（否则单公里成本被摊薄/不准）；
+  //       同一地区同一月份多个项目只计一次该月的地区里程。
   const regionMap = new Map()
+  const seenRegionPeriod = new Set()
   for (const r of rows) {
     const key = r.region || '未选择地区'
     const g = regionMap.get(key) || {
       region: key, amount: 0, km: 0, days: 0, billGroups: 0,
-      normal: 0, abnormal: 0, missing: 0
+      normal: 0, abnormal: 0, missing: 0, firstDay: '', lastDay: ''
     }
     g.amount += r.amount; g.billGroups++
     if (r.status === 'normal') g.normal++
     else if (r.status === 'abnormal') g.abnormal++
     else if (r.status === 'missing') g.missing++
+    // 采集周期：只取参与汇总的结算月里程起止日期（不超过结算月份）
+    const rpKey = `${key}|${r.period}`
+    if (!seenRegionPeriod.has(rpKey)) {
+      seenRegionPeriod.add(rpKey)
+      g.km += Number(r.km) || 0
+      g.days += Number(r.days) || 0
+      if (r.firstDay && (!g.firstDay || r.firstDay < g.firstDay)) g.firstDay = r.firstDay
+      if (r.lastDay && r.lastDay > g.lastDay) g.lastDay = r.lastDay
+    }
     regionMap.set(key, g)
   }
   const regionSummary = [...regionMap.values()].map(g => {
-    const mm = regionMileage.get(g.region)
-    const km = Number(mm?.km || 0)
-    const ev = evaluateMileageRate(g.amount, km)
+    const ev = evaluateMileageRate(g.amount, g.km)
     return {
-      ...g, amount: roundMoney(g.amount), km: Number(km.toFixed(2)), days: Number(mm?.days || 0),
-      // 采集周期：里程平台该地区（全部周期=全量；选了月份=当月）2M 里程实际有数据的起止日期
-      firstDay: mm?.firstDay || '', lastDay: mm?.lastDay || '',
+      ...g, amount: roundMoney(g.amount), km: Number(g.km.toFixed(2)),
       rate: ev.rate, status: ev.status
     }
   }).sort((a, b) => b.amount - a.amount)
