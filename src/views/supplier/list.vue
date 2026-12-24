@@ -26,7 +26,12 @@
     />
 
     <!-- 海外结算 × 里程月度校对（≤30 元/km 正常，>30 异常） -->
-    <MileageReconciliationPanel :data="mileage" />
+    <MileageReconciliationPanel
+      :data="mileage"
+      :period="filters.period"
+      :periods="periodOptions"
+      @update:period="onMileagePeriodChange"
+    />
   </div>
 </template>
 
@@ -62,6 +67,11 @@ const groupList = computed(() => [
     data: groups.value.overseas || {}
   }
 ])
+
+async function onMileagePeriodChange (v) {
+  filters.period = v || ''
+  await load()
+}
 
 async function load () {
   const params = { projectId: filters.projectId, period: filters.period }

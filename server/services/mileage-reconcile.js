@@ -98,6 +98,14 @@ export async function mileageReconciliation(user, query = {}) {
   const period = String(query.period || '').trim()
   const projectId = Number(query.projectId || 0)
 
+  // 可选的结算周期（不受周期筛选影响，供前端下拉）
+  const allPeriods = new Set()
+  for (const b of bills) {
+    if (!isOverseasCollect(b) || b.status === 'REJECTED') continue
+    if (projectId && Number(b.projectId) !== projectId) continue
+    if (b.period) allPeriods.add(String(b.period))
+  }
+
   const groups = new Map()
   for (const b of bills) {
     if (!isOverseasCollect(b)) continue
@@ -156,9 +164,35 @@ export async function mileageReconciliation(user, query = {}) {
   }
   rows.sort((a, b) => String(b.period).localeCompare(String(a.period)) || a.projectName.localeCompare(b.projectName))
 
+  // 按地区汇总：总成本 / 总里程（金额合计 ÷ 2M里程合计，加权口径，不是各月单价的简单平均）
+  const regionMap = new Map()
+  for (const r of rows) {
+    const key = r.region || '未选择地区'
+    const g = regionMap.get(key) || {
+      region: key, amount: 0, km: 0, days: 0, billGroups: 0,
+      normal: 0, abnormal: 0, missing: 0
+    }
+    g.amount += r.amount; g.km += r.km; g.days += r.days; g.billGroups++
+    if (r.status === 'normal') g.normal++
+    else if (r.status === 'abnormal') g.abnormal++
+    else if (r.status === 'missing') g.missing++
+    regionMap.set(key, g)
+  }
+  const regionSummary = [...regionMap.values()].map(g => {
+    const ev = evaluateMileageRate(g.amount, g.km)
+    return {
+      ...g, amount: roundMoney(g.amount), km: Number(g.km.toFixed(2)),
+      rate: ev.rate, status: ev.status
+    }
+  }).sort((a, b) => b.amount - a.amount)
+
   const count = (s) => rows.filter(r => r.status === s).length
   return {
     rows,
+    // 按地区汇总：结算金额合计 / 2M里程合计 / 总成本每公里（加权）
+    regionSummary,
+    // 可选结算周期（降序）
+    periods: [...allPeriods].sort().reverse(),
     threshold: MILEAGE_RATE_LIMIT,
     rule: '单价（元/km）= 结算金额 ÷ 当月 2M 里程（GPS覆盖∩2M录制）；≤30 正常（低于20也正常），>30 异常',
     // 正常/异常/无里程/未映射/周期缺失/接口异常
