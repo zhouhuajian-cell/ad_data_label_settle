@@ -71,6 +71,9 @@
       <el-table-column label="数据地区" prop="region" width="130">
         <template #default="s">{{ s.row.region || '—' }}</template>
       </el-table-column>
+      <el-table-column label="采集周期" width="210">
+        <template #default="s">{{ dayRangeText(s.row) }}</template>
+      </el-table-column>
       <el-table-column label="供应商" prop="supplierName" min-width="110" show-overflow-tooltip />
       <el-table-column label="结算金额" prop="amount" width="140" align="right" sortable>
         <template #default="s"><b class="money">¥{{ formatMoney(s.row.amount) }}</b></template>
