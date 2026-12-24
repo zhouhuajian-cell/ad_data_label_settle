@@ -1,7 +1,7 @@
 // 海外结算 × 里程月度校对：单价规则与项目→地区映射
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { evaluateMileageRate, regionOfProject, MILEAGE_RATE_LIMIT } from '../server/services/mileage-reconcile.js'
+import { evaluateMileageRate, regionOfProject, mileageRegionOf, MILEAGE_RATE_LIMIT } from '../server/services/mileage-reconcile.js'
 
 test('里程校对：单价 = 金额 ÷ 有效里程；≤30 正常（低于20也正常），>30 异常', () => {
   assert.equal(MILEAGE_RATE_LIMIT, 30)
@@ -24,4 +24,15 @@ test('里程校对：海外项目 → 里程平台地区映射', () => {
   assert.equal(regionOfProject('顺义_印尼数据采集'), '东南亚（印尼）')
   assert.equal(regionOfProject('某独联体项目'), '独联体地区')
   assert.equal(regionOfProject('国内M57项目'), '')
+})
+
+test('里程校对：上传地区对接里程平台区域（南美洲细分→汇总）', () => {
+  assert.equal(mileageRegionOf('南美洲地区（巴西/智利/厄瓜多尔）'), '南美洲地区')
+  assert.equal(mileageRegionOf('南美洲地区（墨西哥）'), '南美洲地区')
+  assert.equal(mileageRegionOf('东南亚（泰国）'), '东南亚（泰国）')
+  assert.equal(mileageRegionOf('东南亚（越南）'), '东南亚（越南）')
+  assert.equal(mileageRegionOf('澳新地区'), '澳新地区')
+  assert.equal(mileageRegionOf('中东地区'), '中东地区')
+  assert.equal(mileageRegionOf('中国'), '中国')
+  assert.equal(mileageRegionOf(''), '')
 })

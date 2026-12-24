@@ -32,6 +32,19 @@ export const ANNOTATE_TYPES = ['2D拉框', '3D点云标注', '语义分割', '�
 
 // 成本中心备选（结算单里可下拉选择，也可现场输入新增）
 export const COST_CENTER_OPTIONS = ['端到端项目', '端到端小车项目', 'M57项目', 'overseas项目', 'G91项目', '商用车项目', 'overseas数据采集项目']
+// 结算地区（上传验收数据时必选；海外按此匹配里程平台地区，国内选「中国」）
+export const REGION_OPTIONS = [
+  '东南亚（泰国）',
+  '东南亚（印尼）',
+  '东南亚（越南）',
+  '独联体地区',
+  '欧洲地区',
+  '澳新地区',
+  '中东地区',
+  '南美洲地区（巴西/智利/厄瓜多尔）',
+  '南美洲地区（墨西哥）',
+  '中国'
+]
 
 export const ROLE_TYPE = {
   CLIENT_PM: 1,

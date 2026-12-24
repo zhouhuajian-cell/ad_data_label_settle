@@ -786,6 +786,7 @@ function toListItem(user, bill) {
     costCenters: bill.costCenters || [],
     attachments: bill.attachments || [],
     remark: bill.remark,
+    region: bill.region || '',
     createdByName: bill.createdByName, createdAt: bill.createdAt, updatedAt: bill.updatedAt,
     approvedAt: bill.approvedAt || null,
     confirmCount: confirmsOfCurrentRound(bill).length
@@ -1033,6 +1034,8 @@ export async function createBill(user, body) {
     sourceFileName: String(body.sourceFileName || '').trim(),
     importMode: ['excel', 'paste', 'manual'].includes(body.importMode) ? body.importMode : 'manual',
     remark: String(body.remark || '').trim(),
+    // 结算地区（上传时必选）：海外按地区匹配里程平台；老数据为空时由项目名兜底
+    region: String(body.region || '').trim().slice(0, 64),
     currentStage: 0,
     rejected: false,
     status: deriveStatus({ currentStage: 0, rejected: false }),
@@ -1110,6 +1113,7 @@ export async function updateBill(user, id, body) {
     bill.period = period
   }
   if (body.remark !== undefined) bill.remark = String(body.remark).trim()
+  if (body.region !== undefined) bill.region = String(body.region || '').trim().slice(0, 64)
   if (body.sourceFileName !== undefined) bill.sourceFileName = String(body.sourceFileName).trim()
   if (body.attachments !== undefined) bill.attachments = normalizeAttachments(body.attachments) || []
   if (body.formula !== undefined) bill.formula = validateFormula(body.formula)

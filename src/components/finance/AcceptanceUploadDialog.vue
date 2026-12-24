@@ -36,6 +36,13 @@
               </el-select>
             </el-form-item>
           </el-col>
+          <el-col :xs="24" :sm="12" :md="8">
+            <el-form-item label="地区" required>
+              <el-select v-model="form.region" :disabled="settleMode" placeholder="请选择地区" clearable filterable style="width:100%">
+                <el-option v-for="r in REGION_OPTIONS" :key="r" :label="r" :value="r" />
+              </el-select>
+            </el-form-item>
+          </el-col>
           <el-col :xs="24" :sm="24" :md="24">
             <el-form-item label="备注">
               <el-input v-model="form.remark" maxlength="200" placeholder="选填" />
@@ -183,7 +190,7 @@ import { ref, reactive, computed, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Upload, Download, Plus } from '@element-plus/icons-vue'
 import { useUserStore } from '@/store/user'
-import { ROLE_TYPE, formatMoney, hasRole, COST_CENTER_OPTIONS } from '@/utils/constants'
+import { ROLE_TYPE, formatMoney, hasRole, COST_CENTER_OPTIONS, REGION_OPTIONS } from '@/utils/constants'
 import { ACCEPTANCE_COLUMNS, ACCEPTANCE_SAMPLE, parseAcceptanceLines, acceptanceRowAmount } from '@/utils/csv'
 import { parseAcceptanceFileApi, createBillApi, updateBillApi, getBillDetailApi, uploadAttachmentApi } from '@/api/finance'
 import { listSupplierNamesApi } from '@/api/finance'
@@ -228,7 +235,7 @@ const importMode = ref('manual')
 // 解析建议的结算公式：默认「数量*单价」；含税合计模板会建议「金额」（金额取表内合计，不按未税单价重算）
 const formulaMode = ref('数量*单价')
 
-const form = reactive({ batchName: '', period: '', remark: '', supplierName: '', billNo: '' })
+const form = reactive({ batchName: '', period: '', region: '', remark: '', supplierName: '', billNo: '' })
 // 编辑既有结算单时的归属项目（列表页编辑没有 project prop，需从单据读取）
 const editProjectId = ref(null)
 const rows = ref([])
@@ -334,6 +341,7 @@ watch(() => props.modelValue, async (open) => {
     // 统结模式：项目/批次/周期/供应商都来自本单据（只读展示，格式与供应商提交时一致）
     batchName: props.settleMode ? (props.settleBillInfo?.batchName || '') : '',
     period: props.settleMode ? (props.settleBillInfo?.period || '') : '',
+    region: props.settleMode ? (props.settleBillInfo?.region || '') : '',
     remark: '', billNo: '',
     supplierName: props.settleMode
       ? (props.settleBillInfo?.supplierName || '')
@@ -364,6 +372,7 @@ async function loadForEdit() {
     }
     form.batchName = data.batchName
     form.period = data.period || ''
+    form.region = data.region || ''
     form.remark = data.remark || ''
     form.supplierName = data.supplierName || ''
     form.billNo = data.billNo
@@ -439,6 +448,7 @@ async function onSubmit() {
   if (!projectId) { ElMessage.warning('缺少项目信息，请在项目管理页上传'); return }
   if (!props.settleMode && !form.batchName.trim()) { ElMessage.warning('请填写批次名称'); return }
   if (!props.settleMode && !String(form.period || '').trim()) { ElMessage.warning('请填写结算周期（统结对比按「同项目+同周期」汇总，必填）'); return }
+  if (!props.settleMode && !String(form.region || '').trim()) { ElMessage.warning('请选择地区'); return }
   const invalid = rows.value.findIndex(r => !String(r.taskName || '').trim())
   if (rows.value.length && invalid >= 0) { ElMessage.warning(`第 ${invalid + 1} 行缺少项目`); return }
   if (!rows.value.length) { ElMessage.warning('请至少导入或添加一条验收数据'); return }
@@ -459,6 +469,7 @@ async function onSubmit() {
     projectId,
     batchName: form.batchName.trim(),
     period: form.period || '',
+    region: form.region || '',
     remark: form.remark,
     supplierName: form.supplierName,
     sourceFileName: sourceFileName.value,

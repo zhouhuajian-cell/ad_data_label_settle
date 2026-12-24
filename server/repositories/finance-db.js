@@ -74,6 +74,7 @@ export async function initFinanceDb() {
       source_file_name VARCHAR(255) NULL,
       import_mode VARCHAR(16) NULL,
       remark VARCHAR(512) NULL,
+      region VARCHAR(64) NULL,
       finance JSON NULL,
       confirms JSON NULL,
       rejections JSON NULL,
@@ -130,6 +131,7 @@ async function ensureColumns(p) {
     // 身份快照必须落库：否则账号改名后重启会丢失海外采集/独立结算身份，历史单据被打回国内链路
     [BILLS, 'settlement_exempt', "TINYINT NOT NULL DEFAULT 0"],
     [BILLS, 'overseas_collect', "TINYINT NOT NULL DEFAULT 0"],
+    [BILLS, 'region', "VARCHAR(64) NULL"],
     [ITEMS, 'unit', "VARCHAR(16) NULL"]
   ]
   for (const [table, col, def] of wanted) {
@@ -181,7 +183,7 @@ function rowToBill(r) {
     id: Number(r.id), billNo: r.bill_no, batchName: r.batch_name, period: r.period || '',
     projectId: r.project_id === null ? null : Number(r.project_id), projectName: r.project_name || '',
     supplierId: r.supplier_id === null ? null : Number(r.supplier_id), supplierName: r.supplier_name || '',
-    sourceFileName: r.source_file_name || '', importMode: r.import_mode || 'manual', remark: r.remark || '',
+    sourceFileName: r.source_file_name || '', importMode: r.import_mode || 'manual', remark: r.remark || '', region: r.region || '',
     currentStage: Number(r.current_stage), rejected: !!r.rejected, status: r.status,
     rejectReason: r.reject_reason || '', resubmitCount: Number(r.resubmit_count),
     confirms: parseJson(r.confirms) || [], rejections: parseJson(r.rejections) || [],
@@ -232,7 +234,7 @@ function billParams(b) {
     b.formula ?? null, b.coefficient ?? 1, json(b.costCenters || []), json(b.attachments || []),
     json(b.assignees || []),
     b.assigneeId ?? null, b.assigneeName ?? null, b.assignedBy ?? null, b.assignedAt ?? null,
-    b.sourceFileName ?? null, b.importMode ?? null, b.remark ?? null,
+    b.sourceFileName ?? null, b.importMode ?? null, b.remark ?? null, b.region ?? null,
     json(b.finance), json(b.confirms || []), json(b.rejections || []),
     b.createdBy ?? null, b.createdByName ?? null, b.createdAt ?? null, b.updatedAt ?? null, b.approvedAt ?? null,
     json(b.comparison),
@@ -257,10 +259,10 @@ export async function saveBill(bill) {
        status, current_stage, rejected, reject_reason, item_count, total_quantity, total_amount, resubmit_count,
        formula, coefficient, cost_centers, attachments,
        assignees, assignee_id, assignee_name, assigned_by, assigned_at,
-       source_file_name, import_mode, remark, finance, confirms, rejections,
+       source_file_name, import_mode, remark, region, finance, confirms, rejections,
        created_by, created_by_name, created_at, updated_at, approved_at, comparison, urges, supplier_submits,
        settlement_exempt, overseas_collect)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
      ON DUPLICATE KEY UPDATE
        project_id=VALUES(project_id), project_name=VALUES(project_name), supplier_id=VALUES(supplier_id),
        supplier_name=VALUES(supplier_name), batch_name=VALUES(batch_name), period=VALUES(period),
@@ -270,7 +272,7 @@ export async function saveBill(bill) {
        formula=VALUES(formula), coefficient=VALUES(coefficient), cost_centers=VALUES(cost_centers),
        attachments=VALUES(attachments), assignees=VALUES(assignees), assignee_id=VALUES(assignee_id), assignee_name=VALUES(assignee_name),
        assigned_by=VALUES(assigned_by), assigned_at=VALUES(assigned_at),
-       source_file_name=VALUES(source_file_name), import_mode=VALUES(import_mode), remark=VALUES(remark),
+       source_file_name=VALUES(source_file_name), import_mode=VALUES(import_mode), remark=VALUES(remark), region=VALUES(region),
        finance=VALUES(finance), confirms=VALUES(confirms), rejections=VALUES(rejections),
        updated_at=VALUES(updated_at), approved_at=VALUES(approved_at), comparison=VALUES(comparison),
        urges=VALUES(urges), supplier_submits=VALUES(supplier_submits),

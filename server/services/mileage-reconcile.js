@@ -28,6 +28,16 @@ export function regionOfProject(projectName) {
   return ''
 }
 
+// 单据上选择的「地区」→ 里程平台实际提供的区域口径：
+// 里程平台目前南美洲只有一个汇总「南美洲地区」，巴西/智利/厄瓜多尔、墨西哥都取这个汇总数据；
+// 其余地区（泰国/印尼/越南/独联体/欧洲/澳新/中国/中东）原样传里程平台，平台没数据时判「无里程数据」。
+export function mileageRegionOf(region) {
+  const r = String(region || '').trim()
+  if (!r) return ''
+  if (r.startsWith('南美洲地区')) return '南美洲地区'
+  return r
+}
+
 // 单价校对：公里数必须 > 0；rate > 30 异常；否则正常（包含 <20）
 export function evaluateMileageRate(amount, km) {
   const a = Number(amount) || 0
@@ -90,11 +100,14 @@ export async function mileageReconciliation(user, query = {}) {
     if (projectId && Number(b.projectId) !== projectId) continue
     const p = b.finance?.payableAmount
     const amount = Number(p === undefined || p === null ? b.totalAmount : p) || 0
-    const key = `${b.projectId || 0}|${b.period || ''}|${b.supplierName || ''}`
+    // 优先用上传时选的地区；老单据没有地区时按项目名兜底映射
+    const displayRegion = String(b.region || '').trim() || regionOfProject(b.projectName)
+    const mileageRegion = mileageRegionOf(displayRegion)
+    const key = `${b.projectId || 0}|${b.period || ''}|${b.supplierName || ''}|${displayRegion}`
     const g = groups.get(key) || {
       projectId: b.projectId || null, projectName: b.projectName || '未归属项目',
       supplierName: b.supplierName || '', period: String(b.period || ''),
-      region: regionOfProject(b.projectName),
+      region: displayRegion, mileageRegion,
       amount: 0, billCount: 0, billNos: [], km: 0, days: 0
     }
     g.amount += amount
@@ -107,21 +120,21 @@ export async function mileageReconciliation(user, query = {}) {
   const mileageByKey = new Map()
   const errorsByKey = new Map()
   for (const g of groups.values()) {
-    if (!g.region || !monthRange(g.period)) continue
-    const key = `${g.region}|${g.period}`
+    if (!g.mileageRegion || !monthRange(g.period)) continue
+    const key = `${g.mileageRegion}|${g.period}`
     if (!mileageByKey.has(key) && !errorsByKey.has(key)) {
-      try { mileageByKey.set(key, await fetchMonthlyMileage(g.region, g.period)) }
+      try { mileageByKey.set(key, await fetchMonthlyMileage(g.mileageRegion, g.period)) }
       catch (e) { errorsByKey.set(key, e?.name === 'AbortError' ? '里程接口超时' : String(e?.message || '里程接口异常')) }
     }
   }
 
   const rows = []
   for (const g of groups.values()) {
-    const key = `${g.region}|${g.period}`
-    const mm = g.region && monthRange(g.period) ? mileageByKey.get(key) : null
+    const key = `${g.mileageRegion}|${g.period}`
+    const mm = g.mileageRegion && monthRange(g.period) ? mileageByKey.get(key) : null
     const err = errorsByKey.get(key) || ''
     let status = 'unmapped'; let rate = null; let km = 0; let days = 0
-    if (!g.region) status = 'unmapped'
+    if (!g.mileageRegion) status = 'unmapped'
     else if (!monthRange(g.period)) status = 'no_period'
     else if (err) status = 'error'
     else if (mm) {
@@ -131,7 +144,7 @@ export async function mileageReconciliation(user, query = {}) {
     }
     rows.push({
       projectId: g.projectId, projectName: g.projectName, supplierName: g.supplierName,
-      period: g.period, region: g.region, amount: roundMoney(g.amount),
+      period: g.period, region: g.region, mileageRegion: g.mileageRegion, amount: roundMoney(g.amount),
       km, days, rate, status, error: err, billCount: g.billCount, billNos: g.billNos
     })
   }
