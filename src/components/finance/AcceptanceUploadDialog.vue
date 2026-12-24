@@ -225,6 +225,8 @@ const pasteText = ref('')
 const supplierOptions = ref([])
 const sourceFileName = ref('')
 const importMode = ref('manual')
+// 解析建议的结算公式：默认「数量*单价」；含税合计模板会建议「金额」（金额取表内合计，不按未税单价重算）
+const formulaMode = ref('数量*单价')
 
 const form = reactive({ batchName: '', period: '', remark: '', supplierName: '', billNo: '' })
 // 编辑既有结算单时的归属项目（列表页编辑没有 project prop，需从单据读取）
@@ -241,7 +243,11 @@ const UNIT_OPTIONS = ['条', '帧', 'km', '包', '张', '个', '份']
 const totalQuantity = computed(() => Number(rows.value.reduce((s, r) => s + (Number(r.quantity) || 0), 0).toFixed(3)))
 const totalAmount = computed(() => Number(rows.value.reduce((s, r) => s + (Number(r.amount) || 0), 0).toFixed(10)))
 
-function recalc(row) { row.amount = acceptanceRowAmount(row) }
+function recalc(row) {
+  // 金额口径（如表内「合计（含税）」）：保留表内金额，不按 数量×未税单价 重算
+  if (formulaMode.value === '金额') return
+  row.amount = acceptanceRowAmount(row)
+}
 
 // 防呆：两个文件不齐不让提交
 //  ① 明细数据附件（留存件）② 可解析的验收数据明细（解析/录入出来的行）
@@ -299,7 +305,13 @@ function addRow() {
   rows.value.push({ taskName: '', unit: '', quantity: 0, unitPrice: 0, amount: 0 })
 }
 function removeRow(index) { rows.value.splice(index, 1) }
-function replaceRows(list) { rows.value = list.map(r => ({ ...r, amount: acceptanceRowAmount(r) })) }
+function replaceRows(list) {
+  // 保留解析器给出的金额（如含税合计）；只有解析结果没有金额时才按 数量×单价 兜底
+  rows.value = list.map(r => {
+    const parsed = Number(r.amount)
+    return { ...r, amount: Number.isFinite(parsed) && parsed > 0 ? parsed : acceptanceRowAmount(r) }
+  })
+}
 
 watch(() => props.billId, async (id) => {
   if (!id || props.project) { editProjectId.value = props.project?.id || null; return }
@@ -316,6 +328,7 @@ watch(() => props.modelValue, async (open) => {
   importTab.value = 'excel'
   sourceFileName.value = ''
   importMode.value = 'manual'
+  formulaMode.value = '数量*单价'
   rows.value = []
   Object.assign(form, {
     // 统结模式：项目/批次/周期/供应商都来自本单据（只读展示，格式与供应商提交时一致）
@@ -356,6 +369,7 @@ async function loadForEdit() {
     form.billNo = data.billNo
     sourceFileName.value = data.sourceFileName || ''
     importMode.value = data.importMode || 'manual'
+    formulaMode.value = data.formula || '数量*单价'
     costCenters.value = (data.costCenters || []).map(c => ({ name: c.name, amount: Number(c.amount) || 0 }))
     attachments.value = data.attachments || []
     replaceRows(data.items || [])
@@ -376,6 +390,8 @@ async function onFileChange(event) {
     const base64 = toBase64(buffer)
     // 只解析成明细；原件留存请用上面的「上传附件」入口（两个入口互不干扰）
     const { data } = await parseAcceptanceFileApi(base64, file.name)
+    // 解析器按模板给出金额口径：含税合计模板 → 「金额」；普通模板 → 「数量*单价」
+    formulaMode.value = data.suggestedFormula || '数量*单价'
     replaceRows(data.items || [])
     sourceFileName.value = file.name
     importMode.value = 'excel'
@@ -401,6 +417,7 @@ function onPasteParse() {
   if (!pasteText.value.trim()) { ElMessage.warning('请先粘贴内容'); return }
   const list = parseAcceptanceLines(pasteText.value)
   if (!list.length) { ElMessage.warning('未识别到有效数据行，请检查列顺序'); return }
+  formulaMode.value = '数量*单价'
   replaceRows(list)
   importMode.value = 'paste'
   sourceFileName.value = ''
@@ -446,6 +463,8 @@ async function onSubmit() {
     supplierName: form.supplierName,
     sourceFileName: sourceFileName.value,
     importMode: importMode.value,
+    // 结算公式：随解析模板一起提交（含税合计模板用「金额」，否则默认「数量*单价」）
+    formula: formulaMode.value,
     // 金额口径：占比由后端按金额推算（最后一条吸收舍入，合计正好 100%）
     costCenters: costCenters.value.map(c => ({ name: String(c.name).trim(), amount: Number(c.amount) || 0 })),
     attachments: attachments.value,
