@@ -26,10 +26,11 @@ test('里程校对：海外项目 → 里程平台地区映射', () => {
   assert.equal(regionOfProject('国内M57项目'), '')
 })
 
-test('里程校对：上传地区对接里程平台区域（南美洲细分→汇总）', () => {
+test('里程校对：上传地区对接里程平台区域（南美洲细分→汇总；泰国+印尼合并）', () => {
   assert.equal(mileageRegionOf('南美洲地区（巴西/智利/厄瓜多尔）'), '南美洲地区')
   assert.equal(mileageRegionOf('南美洲地区（墨西哥）'), '南美洲地区')
-  assert.equal(mileageRegionOf('东南亚（泰国）'), '东南亚（泰国）')
+  assert.equal(mileageRegionOf('东南亚（泰国）'), '东南亚（泰国+印尼）')
+  assert.equal(mileageRegionOf('东南亚（印尼）'), '东南亚（泰国+印尼）')
   assert.equal(mileageRegionOf('东南亚（越南）'), '东南亚（越南）')
   assert.equal(mileageRegionOf('澳新地区'), '澳新地区')
   assert.equal(mileageRegionOf('中东地区'), '中东地区')

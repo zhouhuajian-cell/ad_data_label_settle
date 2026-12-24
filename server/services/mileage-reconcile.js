@@ -30,11 +30,13 @@ export function regionOfProject(projectName) {
 
 // 单据上选择的「地区」→ 里程平台实际提供的区域口径：
 // 里程平台目前南美洲只有一个汇总「南美洲地区」，巴西/智利/厄瓜多尔、墨西哥都取这个汇总数据；
-// 其余地区（泰国/印尼/越南/独联体/欧洲/澳新/中国/中东）原样传里程平台，平台没数据时判「无里程数据」。
+// 泰国、印尼按业务要求合并统计——两边都取「东南亚（泰国）+ 东南亚（印尼）」的 2M 里程合计；
+// 其余地区（越南/独联体/欧洲/澳新/中国/中东）原样传里程平台，平台没数据时判「无里程数据」。
 export function mileageRegionOf(region) {
   const r = String(region || '').trim()
   if (!r) return ''
   if (r.startsWith('南美洲地区')) return '南美洲地区'
+  if (r === '东南亚（泰国）' || r === '东南亚（印尼）') return '东南亚（泰国+印尼）'
   return r
 }
 
@@ -63,14 +65,19 @@ function monthRange(period) {
   return { from: `${m[1]}-${m[2]}-01`, to: `${m[1]}-${m[2]}-${String(last).padStart(2, '0')}` }
 }
 
-// period 为空 = 该地区里程平台全量（所有日期）；传 YYYY-MM = 该自然月
-async function fetchMonthlyMileage(region, period) {
+// 合并统计地区 → 需要向里程平台分别查询并相加的区域
+const COMBINED_MILEAGE_REGIONS = {
+  '东南亚（泰国+印尼）': ['东南亚（泰国）', '东南亚（印尼）']
+}
+
+// 单个里程平台区域的原始查询（带缓存）：period 为空 = 全量；YYYY-MM = 当月
+async function fetchRawMileage(region, period) {
   let range = null
   if (period) {
     range = monthRange(period)
     if (!range) return null
   }
-  const key = `${region}|${period || 'ALL'}`
+  const key = `raw|${region}|${period || 'ALL'}`
   const hit = mileageCache.get(key)
   if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.value
   const base = process.env.MILEAGE_API_BASE || MILEAGE_API_DEFAULT
@@ -96,6 +103,25 @@ async function fetchMonthlyMileage(region, period) {
   }
 }
 
+// 对外统一取数：合并地区（泰国+印尼）会把各自 2M 里程、天数相加后返回
+async function fetchMonthlyMileage(region, period) {
+  if (period && !monthRange(period)) return null
+  const parts = COMBINED_MILEAGE_REGIONS[region] || [region]
+  if (parts.length === 1) return fetchRawMileage(parts[0], period)
+  const key = `combined|${region}|${period || 'ALL'}`
+  const hit = mileageCache.get(key)
+  if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.value
+  let km = 0; let days = 0; let gpsKm = 0
+  for (const part of parts) {
+    const v = await fetchRawMileage(part, period)
+    if (!v) return null
+    km += v.km; days += v.days; gpsKm += v.gpsKm
+  }
+  const value = { km: Number(km.toFixed(2)), days, gpsKm: Number(gpsKm.toFixed(2)) }
+  mileageCache.set(key, { at: Date.now(), value })
+  return value
+}
+
 export async function mileageReconciliation(user, query = {}) {
   if (!hasRole(user, ROLE.CLIENT_PM) && !hasRole(user, ROLE.FINANCE)) {
     throw new ApiError(403, 'FORBIDDEN', '仅管理员或财务可查看里程结算校对')
@@ -119,9 +145,11 @@ export async function mileageReconciliation(user, query = {}) {
     if (projectId && Number(b.projectId) !== projectId) continue
     const p = b.finance?.payableAmount
     const amount = Number(p === undefined || p === null ? b.totalAmount : p) || 0
-    // 优先用上传时选的地区；老单据没有地区时按项目名兜底映射
-    const displayRegion = String(b.region || '').trim() || regionOfProject(b.projectName)
-    const mileageRegion = mileageRegionOf(displayRegion)
+    // 优先用上传时选的地区；老单据没有地区时按项目名兜底映射。
+    // 展示/分组用合并后的地区口径（泰国+印尼 → 东南亚（泰国+印尼）；南美洲细分 → 南美洲地区）
+    const rawRegion = String(b.region || '').trim() || regionOfProject(b.projectName)
+    const mileageRegion = mileageRegionOf(rawRegion)
+    const displayRegion = mileageRegion || rawRegion
     const key = `${b.projectId || 0}|${b.period || ''}|${b.supplierName || ''}|${displayRegion}`
     const g = groups.get(key) || {
       projectId: b.projectId || null, projectName: b.projectName || '未归属项目',

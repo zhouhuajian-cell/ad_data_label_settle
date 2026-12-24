@@ -26,6 +26,7 @@
 
     <div class="mileage-note">
       口径：海外里程分析平台的「2M 里程」= GPS 覆盖 ∩ 2M 录制（当月合计，covered_2m_m）；按结算周期（自然月）对照。
+      <b>东南亚（泰国）与东南亚（印尼）的 2M 里程合并为「东南亚（泰国+印尼）」一起计算。</b>
       数据来源：<a :href="data.source" target="_blank" rel="noopener">{{ data.source }}</a>
       <span v-if="data.generatedAt"> · 校对时间 {{ formatTime(data.generatedAt) }}</span>
     </div>
