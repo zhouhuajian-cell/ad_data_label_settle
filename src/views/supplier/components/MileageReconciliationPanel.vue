@@ -1,0 +1,100 @@
+<template>
+  <el-card shadow="never" class="mileage-card">
+    <template #header>
+      <div class="mileage-head">
+        <div>
+          <span class="card-title">里程结算校对（按月）</span>
+          <span class="mileage-rule">结算金额 ÷ 当月有效里程 → 元/km；≤30 正常（低于20也正常），>30 异常</span>
+        </div>
+        <div class="mileage-chips">
+          <el-tag type="success" effect="light">正常 {{ summary.normal || 0 }}</el-tag>
+          <el-tag type="danger" effect="light">异常 {{ summary.abnormal || 0 }}</el-tag>
+          <el-tag type="info" effect="light">无里程 {{ summary.missing || 0 }}</el-tag>
+          <el-tag v-if="summary.unmapped" type="warning" effect="light">未映射 {{ summary.unmapped }}</el-tag>
+        </div>
+      </div>
+    </template>
+
+    <div class="mileage-note">
+      口径：海外里程分析平台的「有效里程」= GPS 覆盖 ∩ 2M 录制 ∩ 8M 录制（当月合计）；按结算周期（自然月）对照。
+      数据来源：<a :href="data.source" target="_blank" rel="noopener">{{ data.source }}</a>
+      <span v-if="data.generatedAt"> · 校对时间 {{ formatTime(data.generatedAt) }}</span>
+    </div>
+
+    <el-table :data="rows" border size="small" :default-sort="{ prop: 'period', order: 'descending' }">
+      <el-table-column label="结算周期" prop="period" width="100" sortable />
+      <el-table-column label="项目" prop="projectName" min-width="160" show-overflow-tooltip />
+      <el-table-column label="数据地区" prop="region" width="130">
+        <template #default="s">{{ s.row.region || '—' }}</template>
+      </el-table-column>
+      <el-table-column label="供应商" prop="supplierName" min-width="110" show-overflow-tooltip />
+      <el-table-column label="结算金额" prop="amount" width="140" align="right" sortable>
+        <template #default="s"><b class="money">¥{{ formatMoney(s.row.amount) }}</b></template>
+      </el-table-column>
+      <el-table-column label="当月有效里程" prop="km" width="130" align="right" sortable>
+        <template #default="s">{{ kmText(s.row.km) }} <span class="unit">km</span></template>
+      </el-table-column>
+      <el-table-column label="采集天数" prop="days" width="90" align="right" />
+      <el-table-column label="单价（元/km）" prop="rate" width="130" align="right" sortable>
+        <template #default="s">
+          <span :class="['rate', s.row.status]">{{ s.row.rate === null ? '—' : '¥' + Number(s.row.rate).toFixed(2) }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="校对结果" width="120" align="center" fixed="right">
+        <template #default="s">
+          <el-tooltip v-if="s.row.error" :content="s.row.error" placement="top">
+            <el-tag :type="statusMeta(s.row.status).type" effect="light">{{ statusMeta(s.row.status).label }}</el-tag>
+          </el-tooltip>
+          <el-tag v-else :type="statusMeta(s.row.status).type" effect="light">{{ statusMeta(s.row.status).label }}</el-tag>
+        </template>
+      </el-table-column>
+    </el-table>
+    <el-empty v-if="!rows.length" :image-size="70" description="暂无海外结算数据可校对" />
+  </el-card>
+</template>
+
+<script setup>
+import { computed } from 'vue'
+import { formatMoney } from '@/utils/constants'
+
+const props = defineProps({
+  data: { type: Object, default: () => ({ rows: [], summary: {}, threshold: 30 }) }
+})
+const rows = computed(() => props.data?.rows || [])
+const summary = computed(() => props.data?.summary || {})
+
+const STATUS = {
+  normal: { label: '正常', type: 'success' },
+  abnormal: { label: '异常', type: 'danger' },
+  missing: { label: '无里程数据', type: 'info' },
+  unmapped: { label: '未映射地区', type: 'warning' },
+  no_period: { label: '缺结算周期', type: 'info' },
+  error: { label: '里程接口异常', type: 'warning' }
+}
+function statusMeta (s) { return STATUS[s] || { label: s || '—', type: 'info' } }
+function kmText (v) {
+  const n = Number(v) || 0
+  return n.toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
+}
+function formatTime (iso) {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return String(iso)
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+}
+</script>
+
+<style scoped>
+.mileage-card :deep(.el-card__body) { padding-top: 6px; }
+.mileage-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.card-title { font-weight: 600; }
+.mileage-rule { margin-left: 12px; font-size: 12px; color: var(--text-3); }
+.mileage-chips { display: flex; gap: 6px; }
+.mileage-note { font-size: 12px; color: var(--text-3); line-height: 1.7; margin: 2px 0 8px; }
+.mileage-note a { color: var(--primary, #3d63dd); text-decoration: none; }
+.unit { font-size: 11px; color: var(--text-3); }
+.rate { font-weight: 600; font-variant-numeric: tabular-nums; }
+.rate.abnormal { color: #d03050; }
+.rate.normal { color: #18a058; }
+.rate.missing { color: var(--text-3); }
+</style>

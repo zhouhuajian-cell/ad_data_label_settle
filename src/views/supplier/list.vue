@@ -24,20 +24,25 @@
       :dimension="g.dimension"
       :data="g.data"
     />
+
+    <!-- 海外结算 × 里程月度校对（≤30 元/km 正常，>30 异常） -->
+    <MileageReconciliationPanel :data="mileage" />
   </div>
 </template>
 
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
 import { Refresh } from '@element-plus/icons-vue'
-import { settlementSummaryApi } from '@/api/finance'
+import { settlementSummaryApi, mileageReconciliationApi } from '@/api/finance'
 import { listProjectOptionsApi } from '@/api/projects'
 import SettlementGroupPanel from './components/SettlementGroupPanel.vue'
+import MileageReconciliationPanel from './components/MileageReconciliationPanel.vue'
 
 const filters = reactive({ projectId: null, period: '' })
 const projectOptions = ref([])
 const periodOptions = ref([])
 const groups = ref({ domestic: {}, overseas: {} })
+const mileage = ref({ rows: [], summary: {}, threshold: 30, source: '' })
 
 const groupList = computed(() => [
   {
@@ -59,14 +64,22 @@ const groupList = computed(() => [
 ])
 
 async function load () {
-  try {
-    const { data } = await settlementSummaryApi({ projectId: filters.projectId, period: filters.period })
-    const d = data || {}
+  const params = { projectId: filters.projectId, period: filters.period }
+  const [sr, mr] = await Promise.allSettled([settlementSummaryApi(params), mileageReconciliationApi(params)])
+  if (sr.status === 'fulfilled') {
+    const d = sr.value.data || {}
     groups.value = { domestic: d.groups?.domestic || {}, overseas: d.groups?.overseas || {} }
     if (!periodOptions.value.length) {
       periodOptions.value = (d.periods || []).map(p => p.period).filter(p => p && p !== '未填周期')
     }
-  } catch { groups.value = { domestic: {}, overseas: {} } }
+  } else {
+    groups.value = { domestic: {}, overseas: {} }
+  }
+  if (mr.status === 'fulfilled') {
+    mileage.value = mr.value.data || { rows: [], summary: {}, threshold: 30, source: '' }
+  } else {
+    mileage.value = { rows: [], summary: {}, threshold: 30, source: '' }
+  }
 }
 
 onMounted(async () => {

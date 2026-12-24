@@ -16,6 +16,7 @@ import {
   assignEngineer, listEngineers, listSupplierNames, settlementSummary, urgeBill, resubmitSettlement
 } from '../services/bills.js'
 import { FORMULA_VARS, DEFAULT_FORMULA } from '../lib/formula.js'
+import { mileageReconciliation } from '../services/mileage-reconcile.js'
 
 export async function financeRouter(ctx) {
   const { req, res, url, pathname, user } = ctx
@@ -141,6 +142,15 @@ export async function financeRouter(ctx) {
       projectId: url.searchParams.get('projectId') || 0,
       dateFrom: url.searchParams.get('dateFrom') || '',
       dateTo: url.searchParams.get('dateTo') || ''
+    }))
+    return true
+  }
+
+  // ===== 海外结算 × 里程月度校对：结算金额 ÷ 当月有效里程，>30 元/km 异常 =====
+  if (is('GET', '/api/finance/mileage-reconciliation')) {
+    ok(res, await mileageReconciliation(user, {
+      period: url.searchParams.get('period') || '',
+      projectId: url.searchParams.get('projectId') || 0
     }))
     return true
   }

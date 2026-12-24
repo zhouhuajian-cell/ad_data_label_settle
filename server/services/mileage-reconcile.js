@@ -1,0 +1,154 @@
+// 海外结算 × 里程月度校对
+// 规则：单价（元/km）= 结算金额 ÷ 当月有效里程；>30 元/km 判异常，≤30 都算正常（低于 20 也正常）。
+// 里程口径：海外里程分析平台的「有效里程」= GPS 覆盖 ∩ 2M ∩ 8M（effective_m，米）。
+import { ApiError } from '../lib/http.js'
+import { bills } from '../repositories/data.js'
+import { ROLE, isOverseasCollect } from '../lib/bill-flow.js'
+import { hasRole } from '../lib/roles.js'
+import { roundMoney } from '../lib/money.js'
+
+export const MILEAGE_RATE_LIMIT = 30 // 元/km，超过即异常
+export const MILEAGE_API_DEFAULT = 'http://10.2.248.6:8901'
+const CACHE_TTL_MS = 60 * 1000
+
+// 项目 → 里程平台区域。按项目名关键字匹配（业务口径）：
+//   上研海外数据采集 → 东南亚（泰国）；汉桐拉美四国数据采集 → 南美洲地区；莱斯博海外数据采集 → 欧洲地区
+// 以后如果项目名直接带国家/区域（泰国/印尼/欧洲/独联体/南美），也会自动识别。
+const REGION_RULES = [
+  [/上研|泰国/, '东南亚（泰国）'],
+  [/印尼/, '东南亚（印尼）'],
+  [/欧洲|莱斯博|MAXI/i, '欧洲地区'],
+  [/独联体/, '独联体地区'],
+  [/南美|拉美|汉桐/, '南美洲地区']
+]
+
+export function regionOfProject(projectName) {
+  const name = String(projectName || '')
+  for (const [re, region] of REGION_RULES) if (re.test(name)) return region
+  return ''
+}
+
+// 单价校对：公里数必须 > 0；rate > 30 异常；否则正常（包含 <20）
+export function evaluateMileageRate(amount, km) {
+  const a = Number(amount) || 0
+  const k = Number(km) || 0
+  if (!(k > 0)) return { rate: null, status: 'missing' }
+  const rate = a / k
+  return { rate: Number(rate.toFixed(2)), status: rate > MILEAGE_RATE_LIMIT ? 'abnormal' : 'normal' }
+}
+
+const mileageCache = new Map()
+
+function monthRange(period) {
+  const m = /^(\d{4})-(\d{2})$/.exec(String(period || ''))
+  if (!m) return null
+  const year = Number(m[1]); const month = Number(m[2])
+  if (month < 1 || month > 12) return null
+  const last = new Date(year, month, 0).getDate()
+  return { from: `${m[1]}-${m[2]}-01`, to: `${m[1]}-${m[2]}-${String(last).padStart(2, '0')}` }
+}
+
+async function fetchMonthlyMileage(region, period) {
+  const range = monthRange(period)
+  if (!range) return null
+  const key = `${region}|${period}`
+  const hit = mileageCache.get(key)
+  if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.value
+  const base = process.env.MILEAGE_API_BASE || MILEAGE_API_DEFAULT
+  const qs = new URLSearchParams({ days: '0', region, date_from: range.from, date_to: range.to })
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 8000)
+  try {
+    const res = await fetch(`${base}/api/dashboard/mileage?${qs}`, { signal: controller.signal })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const data = await res.json()
+    if (data && data.ok === false) throw new Error(String(data.error || data.message || 'mileage api error'))
+    const value = {
+      km: Number((Number(data?.effective_m || 0) / 1000).toFixed(2)),
+      days: Number(data?.days || 0),
+      gpsKm: Number((Number(data?.gps_stable_m || 0) / 1000).toFixed(2))
+    }
+    mileageCache.set(key, { at: Date.now(), value })
+    return value
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+export async function mileageReconciliation(user, query = {}) {
+  if (!hasRole(user, ROLE.CLIENT_PM) && !hasRole(user, ROLE.FINANCE)) {
+    throw new ApiError(403, 'FORBIDDEN', '仅管理员或财务可查看里程结算校对')
+  }
+  const period = String(query.period || '').trim()
+  const projectId = Number(query.projectId || 0)
+
+  const groups = new Map()
+  for (const b of bills) {
+    if (!isOverseasCollect(b)) continue
+    if (b.status === 'REJECTED') continue
+    if (period && String(b.period || '') !== period) continue
+    if (projectId && Number(b.projectId) !== projectId) continue
+    const p = b.finance?.payableAmount
+    const amount = Number(p === undefined || p === null ? b.totalAmount : p) || 0
+    const key = `${b.projectId || 0}|${b.period || ''}|${b.supplierName || ''}`
+    const g = groups.get(key) || {
+      projectId: b.projectId || null, projectName: b.projectName || '未归属项目',
+      supplierName: b.supplierName || '', period: String(b.period || ''),
+      region: regionOfProject(b.projectName),
+      amount: 0, billCount: 0, billNos: [], km: 0, days: 0
+    }
+    g.amount += amount
+    g.billCount++
+    g.billNos.push(b.billNo)
+    groups.set(key, g)
+  }
+
+  // 同一区域+周期只请求一次里程接口
+  const mileageByKey = new Map()
+  const errorsByKey = new Map()
+  for (const g of groups.values()) {
+    if (!g.region || !monthRange(g.period)) continue
+    const key = `${g.region}|${g.period}`
+    if (!mileageByKey.has(key) && !errorsByKey.has(key)) {
+      try { mileageByKey.set(key, await fetchMonthlyMileage(g.region, g.period)) }
+      catch (e) { errorsByKey.set(key, e?.name === 'AbortError' ? '里程接口超时' : String(e?.message || '里程接口异常')) }
+    }
+  }
+
+  const rows = []
+  for (const g of groups.values()) {
+    const key = `${g.region}|${g.period}`
+    const mm = g.region && monthRange(g.period) ? mileageByKey.get(key) : null
+    const err = errorsByKey.get(key) || ''
+    let status = 'unmapped'; let rate = null; let km = 0; let days = 0
+    if (!g.region) status = 'unmapped'
+    else if (!monthRange(g.period)) status = 'no_period'
+    else if (err) status = 'error'
+    else if (mm) {
+      km = mm.km; days = mm.days
+      const ev = evaluateMileageRate(g.amount, km)
+      rate = ev.rate; status = ev.status
+    }
+    rows.push({
+      projectId: g.projectId, projectName: g.projectName, supplierName: g.supplierName,
+      period: g.period, region: g.region, amount: roundMoney(g.amount),
+      km, days, rate, status, error: err, billCount: g.billCount, billNos: g.billNos
+    })
+  }
+  rows.sort((a, b) => String(b.period).localeCompare(String(a.period)) || a.projectName.localeCompare(b.projectName))
+
+  const count = (s) => rows.filter(r => r.status === s).length
+  return {
+    rows,
+    threshold: MILEAGE_RATE_LIMIT,
+    rule: '单价（元/km）= 结算金额 ÷ 当月有效里程；≤30 正常（低于20也正常），>30 异常',
+    // 正常/异常/无里程/未映射/周期缺失/接口异常
+    summary: {
+      total: rows.length, normal: count('normal'), abnormal: count('abnormal'),
+      missing: count('missing'), unmapped: count('unmapped'), noPeriod: count('no_period'), error: count('error'),
+      amount: roundMoney(rows.reduce((s, r) => s + r.amount, 0))
+    },
+    source: `${process.env.MILEAGE_API_BASE || MILEAGE_API_DEFAULT}/mileage.html`,
+    generatedAt: new Date().toISOString()
+  }
+}

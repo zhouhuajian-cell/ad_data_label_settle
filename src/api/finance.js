@@ -50,6 +50,16 @@ export const settlementSummaryApi = (params = {}) => {
   return request('/finance/settlement-summary' + (query ? '?' + query : ''))
 }
 
+// 海外结算 × 里程月度校对：按月返回 结算金额 / 当月有效里程 / 元每公里 / 正常或异常
+export const mileageReconciliationApi = (params = {}) => {
+  const qs = new URLSearchParams()
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== '') qs.append(k, v)
+  })
+  const query = qs.toString()
+  return request('/finance/mileage-reconciliation' + (query ? '?' + query : ''))
+}
+
 // 供应商姓名清单（甲方PM 代建单时选供应商；口径=姓名，不再用归属供应商 id）
 export const listSupplierNamesApi = () => request('/finance/supplier-names')
 // 指派工程师（财务）：供应商提交后指定本项目的数据确认人
