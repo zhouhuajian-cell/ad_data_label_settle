@@ -51,10 +51,21 @@
         </el-card>
       </div>
 
-      <!-- 供应商累积结算 -->
+      <!-- 明细表：同一时间只展示一张，减少数字堆叠 -->
       <el-card shadow="never" class="table-card">
-        <template #header><span class="card-title">供应商结算明细</span></template>
-        <el-table :data="suppliers" border size="small" :default-sort="{ prop: 'amount', order: 'descending' }">
+        <template #header>
+          <div class="table-head">
+            <span class="card-title">{{ tableTitle }}</span>
+            <el-radio-group v-model="tableMode" size="small">
+              <el-radio-button v-if="isProjectDimension" value="project">项目金额分布</el-radio-button>
+              <el-radio-button v-else value="costCenter">成本中心金额分布</el-radio-button>
+              <el-radio-button value="supplier">供应商结算明细</el-radio-button>
+            </el-radio-group>
+          </div>
+        </template>
+
+        <!-- 供应商结算明细 -->
+        <el-table v-if="tableMode === 'supplier'" :data="suppliers" border size="small" :default-sort="{ prop: 'amount', order: 'descending' }">
           <el-table-column label="供应商" prop="supplierName" min-width="130" fixed="left" />
           <el-table-column label="单据数" prop="billCount" width="90" align="right" />
           <el-table-column label="已通过 / 在途" width="120" align="right">
@@ -81,13 +92,9 @@
             <template #default="s">{{ s.row.projects.length ? s.row.projects.join('、') : '—' }}</template>
           </el-table-column>
         </el-table>
-        <el-empty v-if="!suppliers.length" :image-size="70" description="暂无结算数据" />
-      </el-card>
 
-      <!-- 明细：国内按成本中心 / 海外按项目 -->
-      <el-card shadow="never" class="table-card">
-        <template #header><span class="card-title">{{ detailTitle }}</span></template>
-        <el-table v-if="isProjectDimension" :data="projectRows" border size="small">
+        <!-- 海外：项目金额分布 -->
+        <el-table v-else-if="isProjectDimension" :data="projectRows" border size="small">
           <el-table-column label="项目" prop="shortName" min-width="120" />
           <el-table-column label="金额" width="140" align="right" sortable prop="amount">
             <template #default="s">¥{{ formatMoney(s.row.amount) }}</template>
@@ -103,6 +110,8 @@
             </template>
           </el-table-column>
         </el-table>
+
+        <!-- 国内：成本中心金额分布 -->
         <el-table v-else :data="costCenters" border size="small">
           <el-table-column label="成本中心" prop="name" min-width="120" />
           <el-table-column label="金额" width="130" align="right" sortable prop="amount">
@@ -122,8 +131,8 @@
             </template>
           </el-table-column>
         </el-table>
-        <el-empty v-if="isProjectDimension ? !projectRows.length : !costCenters.length" :image-size="70"
-          :description="isProjectDimension ? '暂无项目数据' : '暂无成本中心数据'" />
+
+        <el-empty v-if="tableEmpty" :image-size="70" :description="tableEmptyText" />
       </el-card>
     </template>
   </div>
@@ -185,6 +194,22 @@ const metricAmount = computed(() => {
   if (isProjectDimension.value) return projects.value.reduce((s, p) => s + (Number(p.amount) || 0), 0)
   return costCenterTotal.value
 })
+
+// 明细表一次只展示一张：海外默认项目分布 / 国内默认成本中心分布，可切到供应商明细
+const tableMode = ref(isProjectDimension.value ? 'project' : 'costCenter')
+watch(() => props.dimension, () => { tableMode.value = isProjectDimension.value ? 'project' : 'costCenter' })
+const tableTitle = computed(() => {
+  if (tableMode.value === 'supplier') return '供应商结算明细'
+  return isProjectDimension.value ? '项目金额分布明细' : '成本中心金额分布明细'
+})
+const tableEmpty = computed(() => (
+  tableMode.value === 'supplier' ? !suppliers.value.length
+    : (isProjectDimension.value ? !projectRows.value.length : !costCenters.value.length)
+))
+const tableEmptyText = computed(() => (
+  tableMode.value === 'supplier' ? '暂无结算数据'
+    : (isProjectDimension.value ? '暂无项目数据' : '暂无成本中心数据')
+))
 
 const pieRef = ref(null)
 const barRef = ref(null)
@@ -331,6 +356,7 @@ onUnmounted(() => {
 .chart-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
 .chart-box { height: 280px; }
 .card-title { font-weight: 600; }
+.table-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .table-card :deep(.el-card__body) { padding-top: 8px; }
 .empty-card { border-style: dashed; }
 @media (max-width: 1500px) {
